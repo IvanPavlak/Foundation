@@ -72,6 +72,7 @@ takes `@TYPE`. What the base files ship:
 | `workspaces.conf` | `default-workspace Default`, the layout settings, `benchmark off` with `benchmark-display table` and history 10, Example, Test (its Mac apps), Fullscreen, Empty (closes no tab), Default (closes every tab, the calling one last), SecureBrowser - WinuX's base values | its workspaces, its benchmark lines (Dotfiles: off, history 50, and Empty and Default closing only the calling tab, as its Windows overlay) |
 | `workspace-templates.conf` | a commented example | its templates (Dotfiles: `Project`, `Notes`) |
 | `projects.conf` | `[Dotfiles]`, the repository itself, with a ROOT tab and a DOCS tab running the docs server (WinuX's base self project), and the showcase `[ExampleProject]` (API and UI tabs, the PostgreSQL stack) | its projects (Dotfiles: one ROOT tab serving the docs, as its Windows overlay) |
+| `publish.conf` | WinuX's base `PublishProject` defaults and steps, an empty `[ExampleProject]` section | its projects' sections and changed defaults |
 | `browser-groups.conf` | example groups the base workspaces open (Google, AI, Email, Calendar, News, YouTube) | every group it uses, the example names included |
 | `repositories.conf` | `base https://github.com`, `[Private]` with the repository itself | its `base`, its groups |
 | `startup.conf` | `failure-report tab` and the `Network` condition (a default route exists), no task | its conditions and tasks |
@@ -109,6 +110,7 @@ layout file in the set (and the set folder when it is missing, as on Windows).
 | `layouts/<Type>/<Workspace>_<Type>.conf` | `Layouts/<Type>/<Workspace>_<Type>.psd1` | Set-WorkspaceWindowLayout, Visualize-Layouts |
 | `zones.conf` | `FancyZones/custom-layouts.json`, `ZoneNameMappings` | Set-WorkspaceWindowLayout, Visualize-Layouts |
 | `projects.conf` | `ProjectActions`, `ProjectTerminals`, `RunnableProjectMappings` | Open-Project, Open-ProjectTerminals, Run-Project |
+| `publish.conf` | `PublishProject` (`Defaults` as `default` lines in kebab-case, `Steps` as `step` lines, `Projects` as sections) | Publish-Project, DotnetPublish, NpmRunBuild, Test-ConfigurationSchema |
 | `vscode-folders.conf` | `VSCodeProjects` | Open-VSCode |
 | `vscode-workspaces.conf` | `Projects.Self.VSCodeWorkspaces`, `DefaultVSCodeWorkspaces` | Open-VSCodeWorkspace, Open-Workspace |
 | `special-folders.conf` | `SpecialFolders` | Set-SpecialFolders (Bootstrap's SpecialFolders step) |
@@ -341,6 +343,26 @@ reported by Test-ConfigurationSchema, so a mistyped key is caught.
 project's own compose file (`docker ROOT`, the UsesDocker case). `step Docker off` before the
 first section turns that step off by default. A `run KEY` without a `tab KEY` line runs nothing,
 as on Windows; Test-ConfigurationSchema reports it.
+
+### publish.conf
+
+```
+default output-root {Desktop}
+default package-folder {Profile}-package
+default archive on
+default api-keep appsettings.json
+default api-keep appsettings.{Environment}.json
+step OpenFolder ask
+
+[MyProject]
+zip-layout Wrapped
+api-name {Profile}-api-{Version}
+ui-build npm run build:{Profile}
+ui-build-for my-client-test npm run build:test
+ui-require env/.env.{Profile}.local
+```
+
+The deployment packages of Publish-Project (`pp`) and its parts DotnetPublish (`dnp`) and NpmRunBuild (`nrb`): one folder per profile holding the API and the UI archive. Before the first section, `default KEY VALUE` lines set the value every project starts from and `step NAME STATE` lines the steps (InstallDependencies, PruneAppSettings, UiRequire and VerifyMarkers take `on|off`, OpenFolder also `ask`); a `[Project]` section, named after a project of `projects.conf` (its `path API` and `path UI` lines are the folders), overrides any key for that project. A scalar key's last line wins and a bare `KEY` line is an empty value (an empty `api-name` writes the API straight into the package folder, with `archive off` only). A list key (`ui-profiles`, `ui-exclude`, `ui-require`, `api-keep`, `api-prune`, `ui-build-for`) repeats the line, and a project's lines replace the default list whole. The keys are WinuX's `PublishProject.Defaults` in kebab-case: `output-root`, `package-folder`, `archive`, `api-name`, `ui-name`, `zip-layout` (`Flat|Wrapped`), `zip-root`, `name-transform` (`None|Kebab|Lower`), `date-format`, `ui-install`, `ui-build`, `ui-build-for PROFILE COMMAND...` (the per-profile `UiBuild` of Windows), `ui-output`, `ui-profiles`, `ui-exclude`, `ui-require`, `api-keep`, `api-prune`, `api-marker`, `ui-marker`; the header of the file describes each. `ui-require` (empty by default) lists files the UI build needs, relative to the UI folder (`env/.env.{Profile}.local`; tokens `{Profile}`, `{Environment}`, `{Project}`, `{Date}`): step UiRequire checks them for every selected profile before anything builds, and the UI of a profile that lacks one is not built (`--part ui` fails that profile with the missing names, `--part all` warns and packages its API only). Tokens: `{Profile}`, `{Environment}` (in `api-keep`, `api-marker`, `ui-build`, `ui-build-for` and `ui-require`, resolved once per profile: the `EnvironmentName` of its `.pubxml` when the run has an API project, else the profile; it names the `appsettings.<Environment>.json` the app reads), `{Project}`, `{Part}` (`api` or `ui`), `{Date}` (in `date-format`) and the paths `{Desktop}`, `{Downloads}`, `{Dev}`, `{User}`, `{Home}`, `{MachineType}`, `{RepoRoot}`; an unknown token stops the run before anything builds. `{Version}` is a token of the names only (`output-root`, `package-folder`, `api-name`, `ui-name`, `zip-root`): the version of the part being named, the first `<Version>` of the `.csproj` for the API and the `version` of `package.json` for the UI, never the other part's; in `output-root` and `package-folder` it is the API's, else the UI's, and the run stops when neither is known. A part about to be built whose name uses `{Version}` without a version fails the profile before anything of it builds; the name of a part an `api` or `ui` run does not build is then unknown, so no line reports that part and a part written straight into the package folder does not empty it first. Commands are split on whitespace and run without a shell. An unknown line kind, key or step name stops the command, and Test-ConfigurationSchema reports it and a section that is no project. See the [Publish-Project guide](guides/helper/Publish-Project.md).
 
 ### docker.conf
 

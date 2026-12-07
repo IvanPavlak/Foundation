@@ -46,7 +46,7 @@ force=0
 onefetch=''
 focus=0
 # PowerShell's switch form: -InSameShell:$false is false, -InSameShell:$true (or :true) true.
-switch_value() { case $(foundation_lower "${1#*:}") in '$false' | false | 0) echo 0 ;; *) echo 1 ;; esac }
+switch_value() { case $(foundation_lower "${1#*:}") in '$false' | false | 0) echo 0 ;; *) echo 1 ;; esac; }
 while [ $# -gt 0 ]; do
 	case $1 in
 		--new-window) shell=0 ;;

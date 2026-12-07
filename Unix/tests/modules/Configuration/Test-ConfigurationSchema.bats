@@ -239,3 +239,18 @@ setup() {
 	run "${BASH:-bash}" "$cmd" --quiet
 	[[ $output != *ai-profiles.conf* ]]
 }
+
+@test "publish.conf: a section that is no project and an unknown default key, step or section key are problems" {
+	cfg=$FOUNDATION_CONFIG_DIR
+	printf 'default archive on\nstep OpenFolder ask\n[Sample]\nzip-layout Wrapped\n' >"$cfg/publish.conf"
+	run "${BASH:-bash}" "$cmd" --quiet
+	[[ $output != *publish.conf* ]]
+	printf 'default zip-format Flat\n[Sample]\nzip-layout Wrapped\n[NoSuchProject]\n' >"$cfg/publish.conf"
+	run "${BASH:-bash}" "$cmd" --strict --quiet
+	[ "$status" -eq 1 ]
+	[[ $output == *"publish.conf: a line before the first section"* ]]
+	[[ $output == *"publish.conf [NoSuchProject]: not a project of projects.conf"* ]]
+	printf '[Sample]\nzip-format Flat\n' >"$cfg/publish.conf"
+	run "${BASH:-bash}" "$cmd" --quiet
+	[[ $output == *"publish.conf [Sample]: unknown key"* ]]
+}

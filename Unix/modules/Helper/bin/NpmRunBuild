@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# NpmRunBuild - builds the UI part of a deployment package (Publish-Project --part ui). Alias: nrb
+#
+# Usage: NpmRunBuild [PROJECT] [--project NAME] [--profile NAME[,NAME...]] [--skip STEP] [--include STEP]
+#
+# Publish-Project --part ui with every other argument passed through: the npm dependencies are
+# installed, the UI is built with its ui-build command (default npm run build -- --mode <Profile>)
+# and its dist folder checked, then ~/Desktop/<Profile>-package/<Profile>-ui.zip written (any API
+# archive there is kept). The profiles are the UI's env files (env/.env.<Profile>), else its
+# build:<Profile> scripts. The names and layout come from Unix/config/publish.conf. --part is this
+# command's own; passing it is an error.
+_foundation=${BASH_SOURCE[0]}
+while [ -L "$_foundation" ]; do
+	_link=$(readlink "$_foundation")
+	case $_link in /*) _foundation=$_link ;; *) _foundation=$(dirname "$_foundation")/$_link ;; esac
+done
+. "$(dirname "$_foundation")/../../../lib/foundation.sh" || exit 1
+foundation_require_bash || exit 1
+
+foundation_normalize_args "$@"
+set -- "${FOUNDATION_ARGS[@]}"
+foundation_common_flags "$@"
+for argument in "$@"; do
+	[ "$argument" != --part ] || foundation_die "NpmRunBuild is Publish-Project --part ui - use Publish-Project for another part"
+done
+exec "${BASH:-bash}" "$(foundation_command_path Publish-Project)" --part ui "$@"

@@ -386,6 +386,8 @@ dnr DotnetRun
 dnbr DotnetBuildAndRun
 dnp DotnetPublish
 nir NpmInstallAndStart
+nrb NpmRunBuild
+pp Publish-Project
 c Show-TerminalGreeting
 translate Invoke-GoogleTranslate
 ALIASES

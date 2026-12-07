@@ -156,9 +156,9 @@ vscode_profile_location() {
 		location=$(jq -r --arg n "$(foundation_lower "$name")" \
 			'first(.userDataProfiles[]? | select(((.name // "") | ascii_downcase) == $n and (.location // "") != "") | .location) // empty' \
 			"$storage" 2>/dev/null) || {
-			log_error "Could not read VS Code's profile list [$storage]"
-			return 1
-		}
+				log_error "Could not read VS Code's profile list [$storage]"
+				return 1
+			}
 		if [ -n "$location" ]; then
 			printf '%s' "$user_data/profiles/$location"
 			return 0

@@ -22,6 +22,8 @@
 #   projects.conf         action lines are commands, tab keys name a path key (or DEFAULT),
 #                         run keys name a tab key (Run-Project types only into tabs), docker
 #                         lines name a docker.conf stack or a path key
+#   publish.conf          every section is a projects.conf section; the lines before the first
+#                         section are known `default` keys and `step` names (lib/publish.sh)
 #   machines.conf         every machine type it names, every @TYPE prefix of any file and every
 #                         layouts/<Type>/ set is one of its `type` lines; the dev root ($DEV) is
 #                         a folder
@@ -56,7 +58,7 @@ while [ -L "$_foundation" ]; do
 done
 . "$(dirname "$_foundation")/../../../lib/foundation.sh" || exit 1
 foundation_require_bash || exit 1
-foundation_load config apps browser project drivers/aerospace layout workspace artifacts lineediting
+foundation_load config apps browser project drivers/aerospace layout workspace artifacts lineediting steps publish
 
 foundation_normalize_args "$@"
 set -- "${FOUNDATION_ARGS[@]}"
@@ -278,6 +280,17 @@ if [ -f "$file" ]; then
 				docker) in_list "$key" "$stacks" || in_list "$key" "$keys" || problem "projects.conf [$project]: docker [$key] is neither a docker.conf stack nor a path key" ;;
 			esac
 		done <<<"$lines"
+	done < <(conf_sections "$file")
+fi
+
+# publish.conf: its sections are projects of projects.conf; publish_load reports an unknown line
+# kind, key or step name of the defaults (and of each section) as an error.
+file=$cfg/publish.conf
+if [ -f "$file" ]; then
+	publish_load >/dev/null 2>&1 || problem "publish.conf: a line before the first section is not a known \`default KEY VALUE\` or \`step NAME STATE\` (see the header of publish.conf)"
+	while IFS= read -r project; do
+		in_list "$project" "$projects" || problem "publish.conf [$project]: not a project of projects.conf"
+		publish_load "$project" >/dev/null 2>&1 || problem "publish.conf [$project]: unknown key (see the header of publish.conf)"
 	done < <(conf_sections "$file")
 fi
 
