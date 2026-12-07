@@ -309,6 +309,8 @@ setup() {
 	printf '<Project />
 ' >"$profiles/Plain.pubxml"
 	[ "$(publish_pubxml_method "$csproj" Deploys)" = MSDeploy ]
+	printf '<Project>\n<PropertyGroup>\n<!-- <WebPublishMethod>FileSystem</WebPublishMethod> -->\n<WebPublishMethod>\n  MSDeploy\n</WebPublishMethod>\n</PropertyGroup>\n</Project>\n' >"$profiles/Formatted.pubxml"
+	[ "$(publish_pubxml_method "$csproj" Formatted)" = MSDeploy ]
 	[ -z "$(publish_pubxml_method "$csproj" Plain)" ]
 	[ -z "$(publish_pubxml_method "$csproj" Missing)" ]
 }

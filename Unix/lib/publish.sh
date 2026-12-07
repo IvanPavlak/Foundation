@@ -358,16 +358,44 @@ publish_pubxml_profiles() {
 	return 0
 }
 
+# The text of the first <ELEMENT> of the publish profile PROFILE of CSPROJ, trimmed, or nothing
+# when the .pubxml is missing or has no such element. The file is read as a whole and its
+# comments are dropped first, so a value on a line of its own is found and a commented-out
+# element is not. Usage: publish_pubxml_element CSPROJ PROFILE ELEMENT
+publish_pubxml_element() {
+	local pubxml
+	pubxml="$(dirname "$1")/Properties/PublishProfiles/$2.pubxml"
+	[ -f "$pubxml" ] || return 0
+	awk -v el="$3" '
+		BEGIN { RS = "\001" }
+		{
+			gsub(/[\r\n]/, " ")
+			while ((i = index($0, "<!--")) > 0) {
+				j = index(substr($0, i), "-->")
+				if (j == 0) { $0 = substr($0, 1, i - 1); break }
+				$0 = substr($0, 1, i - 1) substr($0, i + j + 2)
+			}
+			open = "<" el ">"
+			i = index($0, open)
+			if (i == 0) exit
+			rest = substr($0, i + length(open))
+			j = index(rest, "</" el ">")
+			if (j == 0) exit
+			value = substr(rest, 1, j - 1)
+			gsub(/^[ \t]+|[ \t]+$/, "", value)
+			if (value != "") print value
+			exit
+		}
+	' "$pubxml"
+	return 0
+}
+
 # The EnvironmentName the publish profile PROFILE of CSPROJ sets (its first <EnvironmentName>
 # element), or nothing when the .pubxml is missing or sets none. A profile's name and the
 # environment it publishes for may differ ("My Client Test" for "my-client-test"); the environment
 # names the appsettings.<Environment>.json file the app reads. Usage: publish_pubxml_environment CSPROJ PROFILE
 publish_pubxml_environment() {
-	local pubxml
-	pubxml="$(dirname "$1")/Properties/PublishProfiles/$2.pubxml"
-	[ -f "$pubxml" ] || return 0
-	sed -n 's:.*<EnvironmentName>[[:space:]]*\([^<]*[^<[:space:]]\)[[:space:]]*</EnvironmentName>.*:\1:p' "$pubxml" | head -n 1
-	return 0
+	publish_pubxml_element "$1" "$2" EnvironmentName
 }
 
 # The WebPublishMethod the publish profile PROFILE of CSPROJ sets (FileSystem, MSDeploy, FTP...),
@@ -375,11 +403,7 @@ publish_pubxml_environment() {
 # profiles only: dotnet publish runs a profile's own method, and an output folder does not stop
 # a Web Deploy. Usage: publish_pubxml_method CSPROJ PROFILE
 publish_pubxml_method() {
-	local pubxml
-	pubxml="$(dirname "$1")/Properties/PublishProfiles/$2.pubxml"
-	[ -f "$pubxml" ] || return 0
-	sed -n 's:.*<WebPublishMethod>[[:space:]]*\([^<]*[^<[:space:]]\)[[:space:]]*</WebPublishMethod>.*:\1:p' "$pubxml" | head -n 1
-	return 0
+	publish_pubxml_element "$1" "$2" WebPublishMethod
 }
 
 # The build configuration the publish profile PROFILE of CSPROJ names (its first
@@ -387,11 +411,7 @@ publish_pubxml_method() {
 # The dotnet CLI does not read it from the profile, and its own default is Debug for a project
 # that targets a framework older than net8.0. Usage: publish_pubxml_configuration CSPROJ PROFILE
 publish_pubxml_configuration() {
-	local pubxml
-	pubxml="$(dirname "$1")/Properties/PublishProfiles/$2.pubxml"
-	[ -f "$pubxml" ] || return 0
-	sed -n 's:.*<LastUsedBuildConfiguration>[[:space:]]*\([^<]*[^<[:space:]]\)[[:space:]]*</LastUsedBuildConfiguration>.*:\1:p' "$pubxml" | head -n 1
-	return 0
+	publish_pubxml_element "$1" "$2" LastUsedBuildConfiguration
 }
 
 # The UI profiles of DIR: the files the GLOBs (relative to DIR, the ui-profiles lines) match,
@@ -480,8 +500,9 @@ publish_template_script() {
 }
 
 # The npm projects under START that can build: a package.json outside node_modules, the folders
-# whose name starts with a dot (.git, tool worktrees) and the EXCLUDE folder names (case-insensitive) whose scripts hold one of the GLOBs (none: any). One
-# folder per line, sorted. Usage: publish_npm_candidates START GLOB... -- EXCLUDE...
+# whose name starts with a dot (.git, tool worktrees) and the EXCLUDE folder names
+# (case-insensitive) whose scripts hold one of the GLOBs (none: any). One folder per line,
+# sorted. Usage: publish_npm_candidates START GLOB... -- EXCLUDE...
 publish_npm_candidates() {
 	local start=$1 globs=() expr=() name manifest dir glob
 	shift

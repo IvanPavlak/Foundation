@@ -443,6 +443,34 @@ old_package_untouched() {
 	[ "$(tool_calls 'npm run')" -eq 0 ]
 }
 
+@test "a package folder that is Documents, or holds the home folder, is refused before anything builds or is removed" {
+	mkdir -p "$HOME/Documents"
+	printf 'mine' >"$HOME/Documents/notes.txt"
+	publish_conf "default output-root $HOME" 'default package-folder Documents'
+	pp MyProject --profile Staging
+	[ "$status" -eq 1 ]
+	[[ $output == *'is not a folder of its own'* ]]
+	[ -f "$HOME/Documents/notes.txt" ]
+	[ "$(tool_calls dotnet)" -eq 0 ]
+	[ "$(tool_calls 'npm run')" -eq 0 ]
+	rm -f "$BATS_TEST_TMPDIR/tool.log"
+	publish_conf "default output-root $(dirname "$(dirname "$HOME")")" "default package-folder $(basename "$(dirname "$HOME")")"
+	pp MyProject --profile Staging
+	[ "$status" -eq 1 ]
+	[[ $output == *"is or holds [$HOME]"* ]]
+	[ -f "$HOME/Documents/notes.txt" ]
+	[ "$(tool_calls dotnet)" -eq 0 ]
+	[ "$(tool_calls 'npm run')" -eq 0 ]
+	rm -f "$BATS_TEST_TMPDIR/tool.log"
+}
+
+@test "a FileSystem publish profile is packaged whatever the case of its method" {
+	printf '<Project><PropertyGroup><WebPublishMethod>filesystem</WebPublishMethod></PropertyGroup></Project>\n' >"$CSPROJ_DIR/Properties/PublishProfiles/Staging.pubxml"
+	pp MyProject --profile Staging --part api
+	[ "$status" -eq 0 ]
+	[ -f "$DESKTOP/Staging-package/Staging-api.zip" ]
+}
+
 @test "a publish profile that deploys (MSDeploy, FTP) is never run: its profile fails, the others are packaged" {
 	printf '<Project><PropertyGroup><WebPublishMethod>MSDeploy</WebPublishMethod></PropertyGroup></Project>\n' >"$CSPROJ_DIR/Properties/PublishProfiles/Staging.pubxml"
 	pp MyProject --profile Staging,Production

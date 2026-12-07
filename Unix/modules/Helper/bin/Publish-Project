@@ -691,7 +691,7 @@ publish_profile() {
 		# A package is built, never deployed: dotnet publish runs the profile's own publish
 		# method, and an output folder does not stop a Web Deploy or an FTP upload.
 		method=$(publish_pubxml_method "$csproj" "$profile")
-		if [ -n "$method" ] && [ "$method" != FileSystem ]; then
+		if [ -n "$method" ] && [ "$(printf '%s' "$method" | tr '[:upper:]' '[:lower:]')" != filesystem ]; then
 			ROW_API=failed
 			log_error "[$profile] the publish profile uses the publish method [$method] - only FileSystem profiles are packaged, so that nothing is ever sent to a server"
 			return 1
