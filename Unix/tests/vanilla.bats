@@ -110,6 +110,40 @@ ROWS
 	[ "$failed" -eq 0 ]
 }
 
+@test "publish.conf: every base default and step equals the fallback lib/publish.sh uses for a missing line" {
+	foundation_load steps publish
+	STEP_SKIPS=()
+	STEP_INCLUDES=()
+	publish_load
+	local key base fallback failed=0
+	for key in $PUBLISH_SCALAR_KEYS; do
+		base=$(publish_setting "$key")
+		fallback=$(publish__fallback "$key")
+		[ "$base" = "$fallback" ] || {
+			echo "publish.conf $key: base [$base], fallback [$fallback]"
+			failed=1
+		}
+	done
+	for key in $PUBLISH_LIST_KEYS; do
+		# ui-build-for has no fallback: a profile without a line builds with ui-build.
+		[ "$key" != ui-build-for ] || continue
+		base=$(publish_list "$key" | paste -sd' ' -)
+		fallback=$(publish__fallback "$key" | paste -sd' ' -)
+		[ "$base" = "$fallback" ] || {
+			echo "publish.conf $key: base [$base], fallback [$fallback]"
+			failed=1
+		}
+	done
+	for key in $PUBLISH_STEP_NAMES; do
+		publish_step "$key"
+		[ "$PUBLISH_STEP_STATE" = "$(publish__step_fallback "$key")" ] || {
+			echo "publish.conf step $key: base [$PUBLISH_STEP_STATE], fallback [$(publish__step_fallback "$key")]"
+			failed=1
+		}
+	done
+	[ "$failed" -eq 0 ]
+}
+
 @test "upstream.conf is a plain manifest: the four keys once, own and mirror lines, nothing per machine" {
 	manifest=$UNIX_DIR/config/upstream.conf
 	run awk '!/^[[:space:]]*(#|$)/ { print $1 }' "$manifest"

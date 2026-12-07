@@ -1,0 +1,891 @@
+#!/usr/bin/env bash
+# Publish-Project - builds deployment packages: one folder per profile holding the API and UI archives. Alias: pp
+#
+# Usage: Publish-Project [PROJECT] [--project NAME] [--profile NAME[,NAME...]] [--part all|api|ui]
+#                        [--skip STEP] [--include STEP]
+#
+# Writes, per profile, the package folder ~/Desktop/<Profile>-package holding <Profile>-api.zip
+# (dotnet publish) and <Profile>-ui.zip (the npm build); every name, the layout and the checks come
+# from Unix/config/publish.conf (the PublishProject section of Windows).
+#
+# Discovery: with a PROJECT (or --project NAME) its API and UI folders are the `path API` and
+# `path UI` lines of Unix/config/projects.conf, and its [PROJECT] section of publish.conf overrides
+# the defaults. Without one, the API is the solution (*.sln, *.slnx) Find-Item finds near the
+# current directory (the nearest level wins, whichever format), and the UI is searched from the
+# git root of that API project, else of the current directory, else from the current directory
+# (--part ui: the current directory's). The API project
+# is the one with Properties/PublishProfiles/*.pubxml (several: a menu). The UI is a package.json
+# (not under node_modules or an ui-exclude folder) whose scripts hold the script ui-build runs
+# (several: a menu).
+#
+# --part all (the default) publishes both, api only the API (DotnetPublish), ui only the UI
+# (NpmRunBuild). Profiles: the .pubxml names for all and api; for ui the env files of ui-profiles
+# (env/.env.<Profile>, .env.<Profile>; not .env, .env.development, .env.local) or, without env
+# files, the build:<Profile> scripts. --profile names them (repeatable, or a comma list); else one
+# is taken and several give a menu (several may be picked); a name that is not available is
+# reported and dropped. In an all run each profile's UI builds
+# under the same name; a profile the UI has no env or script for is warned about, packaged with
+# the API only and reported as partial, as is every profile of an all run that finds no UI. A UI
+# without env files builds a profile with its build:<Profile> script, else its only build script,
+# else a menu of the build scripts.
+#
+# Before anything builds, each selected profile is checked against the ui-require lines (step
+# UiRequire): files the UI build needs, relative to the UI folder (env/.env.{Profile}.local, say).
+# The UI of a profile that lacks one is never built: --part ui fails that profile with the
+# missing names; --part all warns, packages its API only and reports the profile as partial. A
+# run without a UI (--part api) never checks them.
+#
+# Each part is built into a staging folder under a temporary directory: dotnet publish
+# -p:PublishProfile=<Profile> -o <staging> -c <Configuration> (the profile's PublishUrl is
+# ignored; the configuration is the profile's LastUsedBuildConfiguration, else Release; a profile
+# whose WebPublishMethod is not FileSystem is refused, so nothing is ever deployed), then the
+# appsettings files the profile does not use are removed (step PruneAppSettings), then the marker
+# file (web.config, index.html) must be there (step VerifyMarkers). Only when every check of a
+# run's parts passes is the package written: archived with zip -r -X, under a temporary name moved
+# into place, never a half-valid package. --part all empties the package folder first; api or ui
+# replaces only its own output and prints when the other one was built, so a stale pair shows.
+# archive off writes folders instead of zips.
+#
+# Tokens: {Environment} (api-keep, api-marker, ui-build, ui-build-for and ui-require) is resolved
+# once per profile: the EnvironmentName its .pubxml sets when the run has an API project, else the
+# profile. {Version}, in the names only (output-root, package-folder, api-name, ui-name,
+# zip-root), is the version of the part being named and never the other part's: the <Version> of
+# the .csproj for the API, the version of package.json for the UI; in output-root and
+# package-folder the API's, else the UI's (neither known: the run stops). A part this run builds
+# whose name uses {Version} without a version fails the profile before anything of it builds. An
+# api or ui run of a project reads the other part's version from its folder of projects.conf;
+# when that name stays unknown no "kept" line is printed for it, and a part written straight into
+# the package folder (an empty name) does not empty the folder first.
+#
+# Several profiles: a failed one is reported and the others still run; a summary table follows
+# and the exit status is 1 when any failed. The npm dependencies are installed once per run, before
+# anything builds (step InstallDependencies: npm ci, or npm install without a lockfile; a failed
+# install publishes nothing). A ui-output folder that holds no file written by this build is an
+# earlier build's: the profile fails. Step OpenFolder (ask: a Yes/No
+# question) opens the package folder(s) in Finder. --skip STEP and --include STEP (repeatable or
+# comma lists) override the `step` lines; --skip wins, and an unknown step stops the command.
+# Steps: InstallDependencies, PruneAppSettings, UiRequire, VerifyMarkers, OpenFolder.
+_foundation=${BASH_SOURCE[0]}
+while [ -L "$_foundation" ]; do
+	_link=$(readlink "$_foundation")
+	case $_link in /*) _foundation=$_link ;; *) _foundation=$(dirname "$_foundation")/$_link ;; esac
+done
+. "$(dirname "$_foundation")/../../../lib/foundation.sh" || exit 1
+foundation_require_bash || exit 1
+foundation_load config steps project publish
+
+foundation_normalize_args "$@"
+set -- "${FOUNDATION_ARGS[@]}"
+foundation_common_flags "$@"
+
+project=''
+part=all
+given_profiles=()
+# shellcheck disable=SC2034 # read by step_on and publish_step
+{
+	STEP_SKIPS=()
+	STEP_INCLUDES=()
+}
+while [ $# -gt 0 ]; do
+	case $1 in
+		--project | --profile | --part | --skip | --include)
+			[ $# -ge 2 ] && [ -n "$2" ] || foundation_die "$1 needs a value - nothing was run"
+			case $1 in
+				--project)
+					[ -z "$project" ] || foundation_die "One project per run (got [$project] and [$2]) - nothing was run"
+					project=$2
+					;;
+				--profile) foundation_split_list given_profiles "$2" ;;
+				--part) part=$(foundation_lower "$2") ;;
+				--skip) steps_add STEP_SKIPS "$2" ;;
+				--include) steps_add STEP_INCLUDES "$2" ;;
+			esac
+			shift
+			;;
+		-v | --verbose) ;;
+		-*) foundation_die "Unknown argument => $1 - nothing was run" ;;
+		*)
+			[ -z "$project" ] || foundation_die "One project per run (got [$project] and [$1]) - nothing was run"
+			project=$1
+			;;
+	esac
+	shift
+done
+case $part in all | api | ui) ;; *) foundation_die "--part takes all, api or ui (got [$part]) - nothing was run" ;; esac
+# shellcheck disable=SC2086 # the step names are words
+steps_validate $PUBLISH_STEP_NAMES
+want_api=0
+want_ui=0
+[ "$part" = ui ] || want_api=1
+[ "$part" = api ] || want_ui=1
+
+# ---------------------------------------------------------------------------------------------
+# Settings
+# ---------------------------------------------------------------------------------------------
+
+canonical=''
+api_dir=''
+ui_dir=''
+if [ -n "$project" ]; then
+	canonical=$(project_canonical "$project") || foundation_die "Project [$project] not found in projects.conf - add it there with its path API / path UI lines"
+	api_dir=$(project_path "$canonical" API) || api_dir=''
+	ui_dir=$(project_path "$canonical" UI) || ui_dir=''
+fi
+publish_load "$canonical" || foundation_die "Fix publish.conf - nothing was run"
+[ -z "$canonical" ] || [ "$PUBLISH_HAS_SECTION" -eq 1 ] || log_debug "[Publish-Project] publish.conf has no [$canonical] section - using the defaults"
+
+output_root=$(publish_setting output-root)
+package_folder=$(publish_setting package-folder)
+api_name=$(publish_setting api-name)
+ui_name=$(publish_setting ui-name)
+zip_root=$(publish_setting zip-root)
+layout=$(publish_setting zip-layout)
+transform=$(publish_setting name-transform)
+date_format=$(publish_setting date-format)
+ui_install=$(publish_setting ui-install)
+ui_build=$(publish_setting ui-build)
+ui_output=$(publish_setting ui-output)
+api_marker=$(publish_setting api-marker)
+ui_marker=$(publish_setting ui-marker)
+api_keep=$(publish_list api-keep)
+api_prune=$(publish_list api-prune)
+ui_require=$(publish_list ui-require)
+ui_profile_globs=()
+while IFS= read -r line; do [ -n "$line" ] && ui_profile_globs+=("$line"); done < <(publish_list ui-profiles)
+ui_excludes=()
+while IFS= read -r line; do [ -n "$line" ] && ui_excludes+=("$line"); done < <(publish_list ui-exclude)
+
+case $(foundation_lower "$(publish_setting archive)") in
+	on | true | yes) archive=1 ;;
+	off | false | no) archive=0 ;;
+	*) foundation_die "publish.conf: archive takes on or off (got [$(publish_setting archive)]) - nothing was run" ;;
+esac
+case $(foundation_lower "$layout") in
+	flat) layout=Flat ;;
+	wrapped) layout=Wrapped ;;
+	*) foundation_die "publish.conf: zip-layout takes Flat or Wrapped (got [$layout]) - nothing was run" ;;
+esac
+publish_transform x "$transform" >/dev/null || foundation_die "publish.conf: name-transform takes None, Kebab or Lower (got [$transform]) - nothing was run"
+# shellcheck disable=SC2034 # the PUBLISH_T_* token values are read by publish_expand
+PUBLISH_T_DATE=$(date +"$(publish_date_format "$date_format")")
+
+# Every template is checked before anything builds: an unknown token stops the run, and so does
+# {Version} outside a name.
+PUBLISH_T_PROFILE=Profile PUBLISH_T_PROJECT=Project PUBLISH_T_PART=api
+for template in "$output_root" "$package_folder" "$api_name" "$ui_name" "$zip_root"; do
+	PUBLISH_T_VERSION=1 publish_expand_name "$template" >/dev/null || foundation_die "Fix the template in publish.conf - nothing was run"
+done
+for template in "$ui_build" "$api_marker" "$ui_marker"; do
+	publish_expand "$template" >/dev/null || foundation_die "Fix the template in publish.conf - nothing was run"
+done
+while IFS= read -r template; do
+	[ -z "$template" ] || publish_expand "$template" >/dev/null || foundation_die "Fix the template in publish.conf - nothing was run"
+done <<<"$api_keep"$'\n'"$ui_require"$'\n'"$(publish_list ui-build-for)"
+
+expanded_folder=$(PUBLISH_T_VERSION=1 publish_expand_name "$package_folder")
+# Only dots and slashes ("./", ".//.") would resolve to output-root itself, which a run empties.
+[ -n "${expanded_folder//[.\/]/}" ] || expanded_folder=.
+case $expanded_folder in
+	'' | . | .. | /* | */../* | ../* | */..) foundation_die "publish.conf: package-folder [$package_folder] must name a folder under output-root - nothing was run" ;;
+esac
+if [ "$archive" -eq 1 ]; then
+	[ "$want_api" -eq 0 ] || [ -n "$api_name" ] || foundation_die "publish.conf: an empty api-name needs archive off (a zip needs a name) - nothing was run"
+	[ "$want_ui" -eq 0 ] || [ -n "$ui_name" ] || foundation_die "publish.conf: an empty ui-name needs archive off (a zip needs a name) - nothing was run"
+elif [ "$part" = all ] && [ -z "$api_name" ] && [ -z "$ui_name" ]; then
+	foundation_die "publish.conf: api-name and ui-name are both empty with archive off - both parts would land in the same folder; name one of them - nothing was run"
+fi
+
+[ "$want_api" -eq 0 ] || command -v dotnet >/dev/null 2>&1 || foundation_die "dotnet is not installed (brew install --cask dotnet-sdk)"
+if [ "$want_ui" -eq 1 ]; then
+	command -v npm >/dev/null 2>&1 || foundation_die "npm is not installed - node comes from mise: brew install mise, then mise use --global node@lts"
+	command -v jq >/dev/null 2>&1 || foundation_die "jq is not installed (brew install jq)"
+fi
+[ "$archive" -eq 0 ] || command -v zip >/dev/null 2>&1 || foundation_die "zip is not installed"
+
+# ---------------------------------------------------------------------------------------------
+# API discovery
+# ---------------------------------------------------------------------------------------------
+
+csproj=''
+project_name=$canonical
+api_profiles=()
+if [ "$want_api" -eq 1 ]; then
+	if [ -n "$canonical" ]; then
+		[ -n "$api_dir" ] || foundation_die "[$canonical] has no API folder - add a \`path API DIR\` line to its section of projects.conf (or use --part ui)"
+		[ -d "$api_dir" ] || foundation_die "[$canonical] API folder not found => $api_dir"
+		root=$api_dir
+		log_step "[Publishing $(printf '%s' "$canonical" | tr '[:lower:]' '[:upper:]')] API from $root"
+	else
+		log_step "[Searching for a solution file]"
+		# One search for both formats, level by level as Find-Item climbs (the "*.sln?" of Windows):
+		# a .slnx here is found before a .sln of a sibling repository further up.
+		solution=''
+		search=$PWD
+		level=0
+		while :; do
+			solution=$(foundation_run Find-Item '*.sln' --start-path "$search" --max-upward-depth 1 --select-first 2>/dev/null) ||
+				solution=$(foundation_run Find-Item '*.slnx' --start-path "$search" --max-upward-depth 1 --select-first 2>/dev/null) || solution=''
+			[ -z "$solution" ] || break
+			parent=$(dirname "$search")
+			[ "$parent" != "$search" ] || break
+			search=$parent
+			level=$((level + 1))
+			[ "$level" -lt 5 ] || break
+		done
+		[ -n "$solution" ] || foundation_die "Please ensure this command is run within a repository that contains a .NET solution, or name a project of projects.conf!"
+		root=$(dirname "$solution")
+		log_success "Found solution file [$(basename "$solution")]"
+	fi
+	candidates=()
+	labels=()
+	while IFS=$'\t' read -r path count; do
+		[ -n "$path" ] || continue
+		candidates+=("$path")
+		suffix=s
+		[ "$count" -eq 1 ] && suffix=''
+		labels+=("$(basename "$path" .csproj) ($count profile$suffix)")
+	done < <(publish_api_projects "$root")
+	[ ${#candidates[@]} -gt 0 ] || foundation_die "No projects with publish profiles (Properties/PublishProfiles/*.pubxml) found under $root!"
+	if [ ${#candidates[@]} -eq 1 ]; then
+		csproj=${candidates[0]}
+		log_success "Found project with a publishing profile => [$(basename "$csproj" .csproj)]"
+	else
+		choice=$(foundation_resolve_selection "[Available Projects with Publish Profiles]" "Enter the number of the project to publish" 0 0 "${labels[@]}") || exit 1
+		for i in "${!labels[@]}"; do [ "${labels[i]}" = "$choice" ] && csproj=${candidates[i]}; done
+	fi
+	[ -n "$csproj" ] || foundation_die "No project selected. Exiting..."
+	[ -n "$project_name" ] || project_name=$(basename "$csproj" .csproj)
+	while IFS= read -r name; do [ -n "$name" ] && api_profiles+=("$name"); done < <(publish_pubxml_profiles "$csproj")
+fi
+
+# ---------------------------------------------------------------------------------------------
+# UI discovery
+# ---------------------------------------------------------------------------------------------
+
+# An explicit ui-build is the project's own line; without one the fallbacks of the UI command
+# apply (env file: the default ui-build; else build:<Profile>, the only build script, or a menu
+# of the build scripts).
+explicit_build=0
+publish_project_sets ui-build && explicit_build=1
+ui_globs=()
+if [ "$explicit_build" -eq 1 ]; then
+	script=$(publish_template_script "$ui_build")
+	[ -z "$script" ] || ui_globs+=("$script")
+else
+	ui_globs=(build 'build:*')
+fi
+
+# Skips the UI for the whole run (all) or stops the command (ui).
+no_ui() {
+	if [ "$part" = all ]; then
+		log_warning "$1 - packaging the API only"
+		want_ui=0
+	else
+		foundation_die "$1"
+	fi
+}
+
+if [ "$want_ui" -eq 1 ]; then
+	start=''
+	if [ -n "$canonical" ]; then
+		if [ -z "$ui_dir" ]; then
+			no_ui "[$canonical] has no UI folder (a \`path UI DIR\` line in projects.conf)"
+		elif [ ! -d "$ui_dir" ]; then
+			no_ui "[$canonical] UI folder not found => $ui_dir"
+		else
+			start=$ui_dir
+		fi
+	elif [ -n "$csproj" ]; then
+		# The solution search also looks around the current folder (a run from the Desktop finds a
+		# repository elsewhere), so the UI is searched for in the picked API project's repository;
+		# an API project outside any repository leaves the current folder's git root, else the
+		# current folder.
+		start=$(publish_git_root "$(dirname "$csproj")" "$PWD")
+	else
+		start=$(publish_git_root "$PWD")
+	fi
+	if [ -n "$start" ]; then
+		found=()
+		while IFS= read -r dir; do [ -n "$dir" ] && found+=("$dir"); done < <(publish_npm_candidates "$start" ${ui_globs[@]+"${ui_globs[@]}"} -- ${ui_excludes[@]+"${ui_excludes[@]}"})
+		if [ ${#found[@]} -eq 0 ]; then
+			no_ui "No npm project with a ${ui_globs[*]:-build} script found under $start"
+			ui_dir=''
+		elif [ ${#found[@]} -eq 1 ]; then
+			ui_dir=${found[0]}
+		else
+			labels=()
+			for dir in "${found[@]}"; do labels+=("${dir#"$start"/}"); done
+			choice=$(foundation_resolve_selection "[Available npm projects]" "Enter the number of the UI to build" 0 0 "${labels[@]}") || exit 1
+			ui_dir=''
+			for i in "${!labels[@]}"; do [ "${labels[i]}" = "$choice" ] && ui_dir=${found[i]}; done
+			[ -n "$ui_dir" ] || foundation_die "No UI selected. Exiting..."
+		fi
+		if [ "$want_ui" -eq 1 ]; then
+			log_success "Found UI => [$ui_dir]"
+			[ -n "$project_name" ] || project_name=$(basename "$ui_dir")
+		fi
+	fi
+fi
+
+# ---------------------------------------------------------------------------------------------
+# Profiles
+# ---------------------------------------------------------------------------------------------
+
+available=()
+if [ "$part" = ui ]; then
+	while IFS= read -r name; do [ -n "$name" ] && available+=("$name"); done < <(publish_env_profiles "$ui_dir" "${ui_profile_globs[@]}")
+	if [ ${#available[@]} -eq 0 ]; then
+		while IFS= read -r name; do [ -n "$name" ] && available+=("$name"); done < <(publish_build_suffixes "$ui_dir")
+	fi
+else
+	available=(${api_profiles[@]+"${api_profiles[@]}"})
+fi
+
+profiles=()
+if [ ${#given_profiles[@]} -gt 0 ]; then
+	while IFS= read -r name; do
+		match=''
+		for option in ${available[@]+"${available[@]}"}; do foundation_ieq "$option" "$name" && match=$option; done
+		if [ -z "$match" ]; then
+			# A UI with neither env files nor build:* scripts has no list: the name is taken as given.
+			if [ "$part" = ui ] && [ ${#available[@]} -eq 0 ]; then
+				match=$name
+			else
+				# As on Windows: a name that is not available is reported and dropped.
+				log_warning "Unknown profile [$name] (available: ${available[*]:-none}) - skipped"
+				continue
+			fi
+		fi
+		profiles+=("$match")
+	done < <(foundation_resolve_items "${given_profiles[@]}" -- ${available[@]+"${available[@]}"})
+elif [ ${#available[@]} -eq 0 ]; then
+	if [ "$part" = ui ]; then
+		foundation_die "No UI profiles found in $ui_dir (no env files of ui-profiles, no build:* scripts) - pass --profile NAME"
+	fi
+	foundation_die "No publish profiles found for $(basename "$csproj" .csproj)"
+elif [ ${#available[@]} -eq 1 ]; then
+	profiles=("${available[0]}")
+	log_success "Using profile: ${profiles[0]}"
+else
+	selection=$(foundation_resolve_selection "[Available Publish Profiles for $project_name]" "Enter the publish profile(s) to use" 0 1 "${available[@]}") || exit 1
+	while IFS= read -r name; do [ -n "$name" ] && profiles+=("$name"); done <<<"$selection"
+fi
+[ ${#profiles[@]} -gt 0 ] || foundation_die "No profile selected. Exiting..."
+
+# ---------------------------------------------------------------------------------------------
+# Versions, environments and the UiRequire check, before anything builds
+# ---------------------------------------------------------------------------------------------
+
+# Succeeds when TEMPLATE uses {Version} (in any case). Usage: uses_version TEMPLATE
+uses_version() {
+	case $(foundation_lower "$1") in *'{version}'*) return 0 ;; esac
+	return 1
+}
+
+# {Version}: each part's own, never the other's. A part this run does not build is read from the
+# project's folder of projects.conf (the one project with publish profiles, the package.json), so
+# the name of the output it keeps is right; without one its version is unknown.
+api_source=$csproj
+if [ -z "$api_source" ] && [ -n "$api_dir" ] && [ -d "$api_dir" ]; then
+	candidates=()
+	while IFS=$'\t' read -r path count; do [ -n "$path" ] && candidates+=("$path"); done < <(publish_api_projects "$api_dir")
+	[ ${#candidates[@]} -ne 1 ] || api_source=${candidates[0]}
+fi
+ui_source=''
+[ -z "$ui_dir" ] || [ ! -f "$ui_dir/package.json" ] || ui_source=$ui_dir/package.json
+api_version=''
+ui_version=''
+[ -z "$api_source" ] || api_version=$(publish_part_version "$api_source")
+[ -z "$ui_source" ] || ui_version=$(publish_part_version "$ui_source")
+# In output-root and package-folder: the API's version, else the UI's.
+package_version=${api_version:-$ui_version}
+if [ -z "$package_version" ]; then
+	uses_version "$output_root" && foundation_die "publish.conf: output-root uses {Version}, but no version is known (no <Version> in the .csproj, no version in package.json) - nothing was run"
+	uses_version "$package_folder" && foundation_die "publish.conf: package-folder uses {Version}, but no version is known (no <Version> in the .csproj, no version in package.json) - nothing was run"
+fi
+
+# {Environment}, once per profile and the same for both parts: the EnvironmentName its .pubxml
+# sets when the run has an API project, else the profile. In the order of profiles.
+environments=()
+for profile in "${profiles[@]}"; do
+	environment=''
+	[ -z "$csproj" ] || environment=$(publish_pubxml_environment "$csproj" "$profile")
+	environments+=("${environment:-$profile}")
+done
+
+# Step UiRequire: the ui-require files each profile's UI lacks, in the order of profiles (empty:
+# none). The UI of such a profile is never built: a ui run fails it, an all run packages its API.
+publish_step UiRequire
+require_step=$PUBLISH_STEP_STATE
+missing_required=()
+if [ "$want_ui" -eq 1 ] && [ "$require_step" = on ] && [ -n "$ui_require" ]; then
+	index=0
+	for profile in "${profiles[@]}"; do
+		required=()
+		while IFS= read -r template; do
+			[ -n "$template" ] || continue
+			name=$(PUBLISH_T_PROFILE=$profile PUBLISH_T_ENVIRONMENT=${environments[index]} PUBLISH_T_PROJECT=$project_name PUBLISH_T_PART=ui publish_expand "$template") || foundation_die "Fix the template in publish.conf - nothing was run"
+			required+=("$name")
+		done <<<"$ui_require"
+		index=$((index + 1))
+		missing=$(publish_missing_files "$ui_dir" ${required[@]+"${required[@]}"} | paste -sd ',' -)
+		missing=${missing//,/, }
+		missing_required+=("$missing")
+		[ -n "$missing" ] || continue
+		if [ "$part" = ui ]; then
+			log_error "[$profile] the UI build needs missing file(s) [$missing] in [$ui_dir] - the UI is not built for this profile"
+		else
+			log_warning "[$profile] the UI build needs missing file(s) [$missing] in [$ui_dir] - the UI is not built for this profile"
+		fi
+	done
+fi
+
+# ---------------------------------------------------------------------------------------------
+# One profile
+# ---------------------------------------------------------------------------------------------
+
+publish_step PruneAppSettings
+prune_step=$PUBLISH_STEP_STATE
+publish_step VerifyMarkers
+verify_step=$PUBLISH_STEP_STATE
+publish_step InstallDependencies
+install_step=$PUBLISH_STEP_STATE
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/publish-project.XXXXXX") || foundation_die "Could not create a staging folder - nothing was run"
+trap 'rm -rf "$work"' EXIT
+
+# Succeeds when the default ui-build can run for PROFILE: it runs no npm script, or the UI has
+# the script it runs. A UI with env files and one script per environment (build:<Profile>) takes
+# the script rules instead. Usage: default_build_runs PROFILE
+default_build_runs() {
+	local script
+	script=$(publish_template_script "$ui_build")
+	[ -z "$script" ] || publish_has_script "$ui_dir" "${script//\*/$1}"
+}
+
+# The UI command of PROFILE into ui_command: 0 found, 2 the UI has no env or script for it, 1 an
+# error. Usage: resolve_ui_command PROFILE
+resolve_ui_command() {
+	local profile=$1 template='' word expanded scripts choice words=()
+	ui_command=()
+	if template=$(publish_ui_build_for "$profile"); then
+		:
+	elif [ "$explicit_build" -eq 1 ]; then
+		# The project's own command, as it is: a profile without the script it names fails its UI
+		# build, as on Windows.
+		template=$ui_build
+	else
+		# A UI with env files builds the profiles that have one, with the default ui-build when the
+		# UI has the script it runs. Otherwise, and for a UI without env files, the build scripts
+		# decide: build:<Profile>, else the only build script, else a menu of them.
+		if [ -n "$(publish_env_profiles "$ui_dir" "${ui_profile_globs[@]}")" ]; then
+			publish_env_file "$ui_dir" "$profile" "${ui_profile_globs[@]}" >/dev/null || return 2
+			! default_build_runs "$profile" || template=$ui_build
+		fi
+		if [ -z "$template" ]; then
+			scripts=()
+			while IFS= read -r word; do
+				case $word in build*) scripts+=("$word") ;; esac
+			done < <(publish_npm_scripts "$ui_dir")
+			if publish_has_script "$ui_dir" "build:$profile"; then
+				template="npm run build:$profile"
+			elif [ ${#scripts[@]} -eq 0 ]; then
+				return 2
+			elif [ ${#scripts[@]} -eq 1 ]; then
+				template="npm run ${scripts[0]}"
+			else
+				choice=$(foundation_resolve_selection "[Build scripts of $(basename "$ui_dir") for $profile]" "Enter the script to run" 0 0 "${scripts[@]}") || return 1
+				template="npm run $choice"
+			fi
+		fi
+	fi
+	read -r -a words <<<"$template"
+	for word in "${words[@]}"; do
+		expanded=$(PUBLISH_T_PROFILE=$profile PUBLISH_T_PART=ui publish_expand "$word") || return 1
+		ui_command+=("$expanded")
+	done
+	[ ${#ui_command[@]} -gt 0 ] || return 1
+}
+
+# The dependency install, once per run and before anything builds (npm ci becomes npm install
+# without a lockfile): skipped when no selected profile's UI can be built (each lacks a ui-require
+# file) and for an empty ui-install. A failed install publishes nothing.
+install_dependencies() {
+	local words=()
+	read -r -a words <<<"$ui_install"
+	[ ${#words[@]} -gt 0 ] || return 0
+	if [ "${words[*]}" = "npm ci" ] && [ ! -f "$ui_dir/package-lock.json" ] && [ ! -f "$ui_dir/npm-shrinkwrap.json" ]; then
+		words=(npm install)
+	fi
+	log_step "[Dependencies] ${words[*]} in $ui_dir"
+	publish_run_in "$ui_dir" "${words[@]}"
+}
+
+# The marker check of one staged part. Usage: verify_part LABEL DIR MARKER PROFILE
+verify_part() {
+	local label=$1 dir=$2 marker=$3 profile=$4
+	[ "$verify_step" = on ] || return 0
+	marker=$(PUBLISH_T_PROFILE=$profile publish_expand "$marker") || return 1
+	if [ ! -e "$dir/$marker" ]; then
+		log_error "[$profile] $label has no $marker - not a deployable $label package"
+		return 1
+	fi
+}
+
+# Empties PKG except the entry KEEP (empty: nothing kept). Only ever deletes inside PKG.
+empty_package() { # PKG [KEEP]
+	local entry
+	for entry in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+		[ -e "$entry" ] || [ -L "$entry" ] || continue
+		[ -n "${2:-}" ] && [ "${entry##*/}" = "$2" ] && continue
+		rm -rf -- "$entry"
+	done
+}
+
+# Moves the built SOURCE (a zip or a folder) into PKG as ENTRY, under a temporary name first; an
+# empty ENTRY copies a folder's contents straight into PKG, replacing everything but OTHER. With
+# OTHER_KNOWN 0 (the other part's name is unknown) PKG is not emptied first, with a warning.
+# Usage: place_output SOURCE PKG ENTRY OTHER [OTHER_KNOWN]
+place_output() {
+	local source=$1 pkg=$2 entry=$3 other=$4 temp
+	if [ -z "$entry" ]; then
+		if [ "${5:-1}" -eq 1 ]; then
+			empty_package "$pkg" "$other"
+		else
+			log_warning "The other part's name uses {Version} and its version is unknown - the package folder is not emptied first => $pkg"
+		fi
+		cp -R "$source/." "$pkg/" || return 1
+		return 0
+	fi
+	temp=$pkg/.$entry.partial.$$
+	rm -rf -- "$temp"
+	mv "$source" "$temp" || return 1
+	rm -rf -- "${pkg:?}/$entry"
+	mv "$temp" "$pkg/$entry"
+}
+
+# The output name and zip root of one part into PART_ENTRY and PART_ROOT, with PART_KNOWN 1. A
+# name (or, for a Wrapped zip, zip-root) that uses {Version} when the part has no version: a part
+# this run builds fails (status 1, the error names SOURCE); the name of a part it does not build
+# is unknown (PART_KNOWN 0, PART_ENTRY empty).
+# Usage: name_part api|ui KEY TEMPLATE VERSION SOURCE BUILT PROFILE
+PART_ENTRY=''
+PART_ROOT=''
+PART_KNOWN=1
+name_part() {
+	local key=$2 template=$3 version=$4 source=$5 built=$6 profile=$7 wrapped=0 used='' element='<Version>'
+	PUBLISH_T_PART=$1
+	PART_ENTRY=''
+	PART_ROOT=''
+	PART_KNOWN=1
+	[ "$archive" -eq 1 ] && [ "$layout" = Wrapped ] && [ "$built" -eq 1 ] && wrapped=1
+	if [ -z "$version" ]; then
+		if uses_version "$template"; then
+			used=$key
+		elif [ "$wrapped" -eq 1 ] && uses_version "$zip_root"; then
+			used=zip-root
+		fi
+	fi
+	if [ -n "$used" ]; then
+		PART_KNOWN=0
+		[ "$built" -eq 1 ] || return 0
+		[ "$1" = api ] || element=version
+		log_error "[$profile] $used uses {Version}, but ${source:-the $1 part} names no $element"
+		return 1
+	fi
+	PART_ENTRY=$(PUBLISH_T_VERSION=$version publish_expand_name "$template") || return 1
+	# One name, so a part is only ever written (and replaced) inside the package folder.
+	case $PART_ENTRY in
+		*/* | . | ..)
+			log_error "[$profile] $key [$PART_ENTRY] must be one file or folder name inside the package folder, not a path"
+			return 1
+			;;
+	esac
+	[ "$wrapped" -eq 0 ] || PART_ROOT=$(PUBLISH_T_VERSION=$version publish_expand_name "$zip_root") || return 1
+}
+
+ROW_API=''
+ROW_UI=''
+ROW_STATUS=''
+ROW_PACKAGE=''
+# Builds, checks and writes one profile's package. Usage: publish_profile PROFILE INDEX
+publish_profile() {
+	local profile=$1 stage=$work/$2 pkg root folder source method configuration api_entry ui_entry api_root ui_root api_known ui_known do_ui=$want_ui keep removed name other='' other_label rc api_built ui_built
+	ROW_API=-
+	ROW_UI=-
+	ROW_STATUS=ok
+	# An all run without a UI (none found, no UI folder) packages the API only: partial.
+	[ "$part" != all ] || [ "$want_ui" -eq 1 ] || ROW_STATUS=partial
+	ROW_PACKAGE=''
+	# shellcheck disable=SC2034 # the token values are read by publish_expand
+	{
+		PUBLISH_T_PROJECT=$project_name
+		PUBLISH_T_PROFILE=$(publish_transform "$profile" "$transform")
+		PUBLISH_T_ENVIRONMENT=${environments[$2 - 1]}
+		PUBLISH_T_PART=''
+	}
+	root=$(PUBLISH_T_VERSION=$package_version publish_expand_name "$output_root") || return 1
+	folder=$(PUBLISH_T_VERSION=$package_version publish_expand_name "$package_folder") || return 1
+	pkg=$(foundation_expand_path "$root/$folder")
+	case ${pkg%/} in
+		'' | / | "$HOME" | "$HOME/Desktop" | "$HOME/Downloads" | "$HOME/Documents" | "$(foundation_expand_path "$root")")
+			log_error "[$profile] the package folder [$pkg] is not a folder of its own - check output-root and package-folder"
+			return 1
+			;;
+	esac
+	# A run empties the package folder, so it is never, and never holds, the sources, the home
+	# folder or a git repository.
+	for source in "$HOME" ${csproj:+"$(dirname "$csproj")"} ${csproj:+"$(publish_git_root "$(dirname "$csproj")")"} "$api_dir" "$ui_dir" ${ui_dir:+"$(publish_git_root "$ui_dir")"}; do
+		[ -n "$source" ] || continue
+		case ${source%/}/ in
+			"${pkg%/}"/*)
+				log_error "[$profile] the package folder [$pkg] is or holds [$source] - a run would empty it; give the package a folder of its own"
+				return 1
+				;;
+		esac
+	done
+	if [ -e "${pkg%/}/.git" ]; then
+		log_error "[$profile] the package folder [$pkg] holds a git repository - a run would empty it; give the package a folder of its own"
+		return 1
+	fi
+	ROW_PACKAGE=$pkg
+	# Whether this profile's UI is built is settled first, so a UI that is not built is not held
+	# to its {Version} either. An all run of a profile whose UI lacks a ui-require file (a ui run
+	# never gets here): the warning was printed before anything built.
+	if [ "$do_ui" -eq 1 ] && [ -n "${missing_required[$2 - 1]:-}" ]; then
+		ROW_UI=skipped
+		ROW_STATUS=partial
+		do_ui=0
+	fi
+	if [ "$do_ui" -eq 1 ]; then
+		resolve_ui_command "$profile"
+		rc=$?
+		if [ "$rc" -eq 2 ] && [ "$part" = all ]; then
+			log_warning "[$profile] the UI has no env file or build script for it - packaging the API only"
+			ROW_UI=skipped
+			ROW_STATUS=partial
+			do_ui=0
+		elif [ "$rc" -ne 0 ]; then
+			[ "$rc" -ne 2 ] || log_error "[$profile] the UI has no env file or build script for it"
+			ROW_UI=failed
+			return 1
+		fi
+	fi
+	# The names, each part with its own version: a part this run builds whose name uses {Version}
+	# without one fails the profile here, before anything of it builds.
+	name_part api api-name "$api_name" "$api_version" "$api_source" "$want_api" "$profile" || return 1
+	api_entry=$PART_ENTRY api_root=$PART_ROOT api_known=$PART_KNOWN
+	name_part ui ui-name "$ui_name" "$ui_version" "$ui_source" "$do_ui" "$profile" || return 1
+	ui_entry=$PART_ENTRY ui_root=$PART_ROOT ui_known=$PART_KNOWN
+	if [ "$archive" -eq 1 ]; then
+		[ "$api_known" -eq 0 ] || api_entry=$api_entry.zip
+		[ "$ui_known" -eq 0 ] || ui_entry=$ui_entry.zip
+	fi
+	if [ "$part" = all ] && [ -n "$api_entry" ] && [ "$api_entry" = "$ui_entry" ]; then
+		log_error "[$profile] api-name and ui-name both give [$api_entry] - name them apart"
+		return 1
+	fi
+	mkdir -p "$stage/out" || return 1
+
+	if [ "$want_api" -eq 1 ]; then
+		# A package is built, never deployed: dotnet publish runs the profile's own publish
+		# method, and an output folder does not stop a Web Deploy or an FTP upload.
+		method=$(publish_pubxml_method "$csproj" "$profile")
+		if [ -n "$method" ] && [ "$method" != FileSystem ]; then
+			ROW_API=failed
+			log_error "[$profile] the publish profile uses the publish method [$method] - only FileSystem profiles are packaged, so that nothing is ever sent to a server"
+			return 1
+		fi
+		log_title "$project_name API - $profile"
+		log_step "dotnet publish $(basename "$csproj") -p:PublishProfile=$profile"
+		configuration=$(publish_pubxml_configuration "$csproj" "$profile")
+		if ! publish_dotnet_publish "$csproj" "$profile" "$stage/api" "${configuration:-Release}"; then
+			ROW_API=failed
+			log_error "[$profile] dotnet publish failed"
+			return 1
+		fi
+		if [ "$prune_step" = on ]; then
+			keep=$(while IFS= read -r name; do
+				[ -z "$name" ] || PUBLISH_T_PROFILE=$profile publish_expand "$name"
+				printf '\n'
+			done <<<"$api_keep")
+			removed=$(publish_prune "$stage/api" "$keep" "$api_prune")
+			if [ -n "$removed" ]; then
+				log_step "Pruned $(printf '%s\n' "$removed" | grep -c .) settings file(s) =>"
+				printf '\n'
+				while IFS= read -r name; do [ -z "$name" ] || log_step -n "  • $name"; done <<<"$removed"
+			fi
+		fi
+		verify_part API "$stage/api" "$api_marker" "$profile" || {
+			ROW_API=failed
+			return 1
+		}
+		ROW_API=ok
+	fi
+
+	if [ "$do_ui" -eq 1 ]; then
+		log_title "$project_name UI - $profile"
+		log_step "${ui_command[*]}"
+		publish_stamp "$stage/ui-started"
+		if ! publish_run_in "$ui_dir" "${ui_command[@]}"; then
+			ROW_UI=failed
+			log_error "[$profile] the UI build failed"
+			return 1
+		fi
+		if [ ! -d "$ui_dir/$ui_output" ]; then
+			ROW_UI=failed
+			log_error "[$profile] the UI build wrote no $ui_output folder => $ui_dir/$ui_output"
+			return 1
+		fi
+		# An output folder no file of which this build wrote is an earlier build's.
+		if ! publish_fresh_output "$ui_dir/$ui_output" "$stage/ui-started"; then
+			ROW_UI=failed
+			log_error "[$profile] the UI output folder holds no file from this build (stale output) => $ui_dir/$ui_output"
+			return 1
+		fi
+		mkdir -p "$stage/ui" && cp -R "$ui_dir/$ui_output/." "$stage/ui/" || {
+			ROW_UI=failed
+			return 1
+		}
+		verify_part UI "$stage/ui" "$ui_marker" "$profile" || {
+			ROW_UI=failed
+			return 1
+		}
+		ROW_UI=ok
+	fi
+
+	# Every check passed: archive (or keep the folders), then write the package.
+	api_built=$stage/out/api
+	ui_built=$stage/out/ui
+	if [ "$archive" -eq 1 ]; then
+		api_built=$api_built.zip
+		ui_built=$ui_built.zip
+		if [ "$want_api" -eq 1 ] && ! publish_zip "$stage/api" "$api_built" "$layout" "$api_root"; then
+			ROW_API=failed
+			log_error "[$profile] zip of the API failed"
+			return 1
+		fi
+		if [ "$do_ui" -eq 1 ] && ! publish_zip "$stage/ui" "$ui_built" "$layout" "$ui_root"; then
+			ROW_UI=failed
+			log_error "[$profile] zip of the UI failed"
+			return 1
+		fi
+	else
+		[ "$want_api" -eq 0 ] || mv "$stage/api" "$api_built" || return 1
+		[ "$do_ui" -eq 0 ] || mv "$stage/ui" "$ui_built" || return 1
+	fi
+	mkdir -p "$pkg" || return 1
+	if [ "$part" = all ]; then
+		# An all run rebuilds the package folder, so a UI left by an earlier run goes when this
+		# run built none.
+		if [ "$do_ui" -eq 0 ] && [ -n "$ui_entry" ] && [ -e "$pkg/$ui_entry" ]; then
+			log_warning "[$profile] the existing UI output [$ui_entry] is removed - this run built no UI"
+		fi
+		empty_package "$pkg"
+		# The unnamed part (straight into the folder) goes first, so it cannot remove the other.
+		if [ -z "$api_entry" ]; then
+			place_output "$api_built" "$pkg" "$api_entry" "$ui_entry" || return 1
+			[ "$do_ui" -eq 0 ] || place_output "$ui_built" "$pkg" "$ui_entry" "$api_entry" || return 1
+		else
+			[ "$do_ui" -eq 0 ] || place_output "$ui_built" "$pkg" "$ui_entry" "$api_entry" || return 1
+			place_output "$api_built" "$pkg" "$api_entry" "$ui_entry" || return 1
+		fi
+	elif [ "$part" = api ]; then
+		place_output "$api_built" "$pkg" "$api_entry" "$ui_entry" "$ui_known" || return 1
+		other=$ui_entry
+		other_label=UI
+	else
+		place_output "$ui_built" "$pkg" "$ui_entry" "$api_entry" "$api_known" || return 1
+		other=$api_entry
+		other_label=API
+	fi
+	if [ "$part" != all ] && [ -n "$other" ]; then
+		if [ -e "$pkg/$other" ]; then
+			log_step "Kept the $other_label of $(publish_mtime "$pkg/$other") => $pkg/$other"
+		else
+			log_warning "The package has no $other_label yet => $pkg/$other"
+		fi
+	fi
+	log_success "Packaged [$profile] => $pkg"
+}
+
+if [ "$want_ui" -eq 1 ] && [ -n "$ui_dir" ] && [ "$install_step" = on ]; then
+	buildable=0
+	index=0
+	for profile in "${profiles[@]}"; do
+		[ -n "${missing_required[index]:-}" ] || buildable=1
+		index=$((index + 1))
+	done
+	if [ "$buildable" -eq 1 ] && ! install_dependencies; then
+		foundation_die "The UI dependency install failed - nothing was published"
+	fi
+fi
+
+results=()
+done_packages=()
+status=0
+index=0
+for profile in "${profiles[@]}"; do
+	index=$((index + 1))
+	# A ui run of a profile whose UI lacks a ui-require file: the error was printed before
+	# anything built, and nothing of it is.
+	if [ "$part" = ui ] && [ -n "${missing_required[index - 1]:-}" ]; then
+		status=1
+		results+=("$profile"$'\t'-$'\t'failed$'\t'failed$'\t')
+		continue
+	fi
+	if publish_profile "$profile" "$index"; then
+		results+=("$profile"$'\t'"$ROW_API"$'\t'"$ROW_UI"$'\t'"$ROW_STATUS"$'\t'"$ROW_PACKAGE")
+		done_packages+=("$ROW_PACKAGE")
+	else
+		status=1
+		results+=("$profile"$'\t'"$ROW_API"$'\t'"$ROW_UI"$'\t'failed$'\t'"${ROW_PACKAGE:-}")
+		log_error "[$profile] nothing was written"
+	fi
+	rm -rf -- "${work:?}/$index"
+done
+
+# ---------------------------------------------------------------------------------------------
+# Summary and the OpenFolder step
+# ---------------------------------------------------------------------------------------------
+
+# Bracketed column names over left-aligned columns, every line indented by two spaces.
+w_profile=9 w_api=5 w_ui=4 w_result=8
+for row in "${results[@]}"; do
+	IFS=$'\t' read -r profile api ui result pkg <<<"$row"
+	[ ${#profile} -le $w_profile ] || w_profile=${#profile}
+	[ ${#api} -le $w_api ] || w_api=${#api}
+	[ ${#ui} -le $w_ui ] || w_ui=${#ui}
+	[ ${#result} -le $w_result ] || w_result=${#result}
+done
+cell_style() { # VALUE
+	case $1 in ok) printf success ;; failed) printf error ;; skipped | partial) printf warning ;; *) printf step ;; esac
+}
+log_title "Publish Summary"
+printf '\n'
+log_segments -n title "$(printf "  %-${w_profile}s  %-${w_api}s  %-${w_ui}s  %-${w_result}s  %s" '[Profile]' '[Api]' '[Ui]' '[Status]' '[Package]')"
+for row in "${results[@]}"; do
+	IFS=$'\t' read -r profile api ui result pkg <<<"$row"
+	log_segments -n step "$(printf "  %-${w_profile}s  " "$profile")" \
+		"$(cell_style "$api")" "$(printf "%-${w_api}s  " "$api")" \
+		"$(cell_style "$ui")" "$(printf "%-${w_ui}s  " "$ui")" \
+		"$(cell_style "$result")" "$(printf "%-${w_result}s  " "$result")" \
+		step "$pkg"
+done
+
+if [ ${#done_packages[@]} -gt 0 ]; then
+	publish_step OpenFolder
+	open_it=$PUBLISH_STEP_STATE
+	if [ "$open_it" = ask ] && ! foundation_has_terminal; then
+		open_it=off
+	elif [ "$open_it" = ask ]; then
+		answer=$(foundation_resolve_selection "[Open Package Folder]" "" 1 0 Yes No) || answer=''
+		open_it=off
+		[ "$answer" = Yes ] && open_it=on
+	fi
+	if [ "$open_it" = on ]; then
+		for pkg in "${done_packages[@]}"; do publish_open_folder "$pkg"; done
+	fi
+fi
+[ "$status" -eq 0 ] || log_error "$((${#profiles[@]} - ${#done_packages[@]})) of ${#profiles[@]} profile(s) failed"
+exit $status

@@ -90,6 +90,8 @@ Unix/tests/modules/Helper/List-AvailableColors.bats	377
 Unix/tests/modules/Helper/List-Functions.bats	5206
 Unix/tests/modules/Helper/Loading-Spinner.bats	1119
 Unix/tests/modules/Helper/NpmInstallAndStart.bats	1471
+Unix/tests/modules/Helper/NpmRunBuild.bats	6000
+Unix/tests/modules/Helper/Publish-Project.bats	25000
 Unix/tests/modules/Helper/Run-Project.bats	9912
 Unix/tests/modules/Helper/Show-Image.bats	1662
 Unix/tests/modules/Logging/Clear-OldLogs.bats	2788
@@ -152,6 +154,7 @@ Unix/tests/modules/Workflow/Start-Containers.bats	7827
 Unix/tests/obsidian.bats	1245
 Unix/tests/pins.bats	1213
 Unix/tests/prediction-list.bats	1454
+Unix/tests/publish.bats	3000
 Unix/tests/selection.bats	2571
 Unix/tests/shellrc.bats	6494
 Unix/tests/skills.bats	1111

@@ -333,6 +333,8 @@ EOF_FOUNDATION_APPS
 	alias dnbr='DotnetBuildAndRun'
 	alias dnp='DotnetPublish'
 	alias nir='NpmInstallAndStart'
+	alias nrb='NpmRunBuild'
+	alias pp='Publish-Project'
 
 	# The shorter ones of New-Alias in Microsoft.PowerShell_profile.ps1.
 	alias c='Show-TerminalGreeting'
