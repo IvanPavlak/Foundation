@@ -130,7 +130,7 @@ overlay_set() {
 
 # A path as the config writes it: ~ for the home folder.
 # shellcheck disable=SC2088 # the ~ is written literally into the config, not expanded
-home_relative() { case $1 in "$HOME") printf '~' ;; "$HOME"/*) printf '~/%s' "${1#"$HOME"/}" ;; *) printf '%s' "$1" ;; esac }
+home_relative() { case $1 in "$HOME") printf '~' ;; "$HOME"/*) printf '~/%s' "${1#"$HOME"/}" ;; *) printf '%s' "$1" ;; esac; }
 
 log_title "Initialize Configuration"
 failed=0

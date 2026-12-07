@@ -189,7 +189,7 @@ recorded_window() {
 			printf '%s' "$id"
 			break
 			;;
-		esac done
+		esac; done
 }
 
 # Where the group GROUP with URLS is already open, or nothing. A scriptable browser (Safari, the

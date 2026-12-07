@@ -153,7 +153,7 @@ while [ $# -gt 0 ]; do
 	esac
 	shift
 done
-for n in "$runs" "$warmup" "$settle" "$max_minutes"; do case $n in '' | *[!0-9]*) foundation_die "Counts must be whole numbers" ;; esac done
+for n in "$runs" "$warmup" "$settle" "$max_minutes"; do case $n in '' | *[!0-9]*) foundation_die "Counts must be whole numbers" ;; esac; done
 case $order in interleaved | shuffled | sequential) ;; *) foundation_die "--order is interleaved, shuffled or sequential" ;; esac
 
 measurements=$FOUNDATION_STATE_DIR/WorkspaceOpenMeasurements.csv
@@ -247,7 +247,7 @@ fi
 
 # Known settings: KEY BASE-VALUE OTHER-VALUE. The current value comes from workspaces.conf; without
 # a line it is the shipped base file's value (the first one), which is what the open then uses.
-known_values() { case $1 in layout-early-move) echo "off on" ;; layout-stable-ms) echo "500 1000" ;; *) return 1 ;; esac }
+known_values() { case $1 in layout-early-move) echo "off on" ;; layout-stable-ms) echo "500 1000" ;; *) return 1 ;; esac; }
 current_value() {
 	local v
 	v=$(conf_value "$file" "$1" 2>/dev/null) || v=''
