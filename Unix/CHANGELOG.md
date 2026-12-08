@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-08
+
 ### Added
 
 - **`Get-VideoTranscript` (`transcript`) writes the transcript of a video as Markdown, the Foundation half of the WinuX `Get-VideoTranscript`.** `transcript URL` fetches the video's captions with `yt-dlp` and writes `<title>_<yyyyMMdd>_<HHmmss>.md` to the Desktop; an existing file is never overwritten. The run is reported like every other command (the title `[Video Transcript]`, the video with its caption track, the path of the saved file); `--pass-thru` prints only the path to standard output, for a script, and sends the report to standard error. The saved line carries the word count and the length of the video. `--copy` also puts the transcript on the clipboard (`pbcopy`, else `wl-copy` or `xclip`) and `--open` opens the saved file (`open` on macOS, `xdg-open` elsewhere). Called without a link, it asks for one on the terminal, offering a link found on the clipboard as the default. `--print` prints the transcript instead, writes no file and reports nothing else, so it can be piped (`transcript URL --print | pbcopy`); standard output holds the path or the transcript and nothing else. The transcript starts with a header (title, channel, link; `--no-header` leaves it out), carries a `## <chapter>` heading where the video has chapters, and joins the captions into paragraphs: a new one after a pause in speech, at a change of speaker the captions mark with `>>`, and at the first sentence end after a word limit. A manual caption track in the language is preferred (`--language`, default `en`); the automatic track is used only in the video's own language, never one of the site's machine translations, and a language without a track fails naming the video's language and the languages with manual captions. The settings are the lines of the new `Unix/config/transcript.conf` (`output-root`, absolute or relative to the Desktop; `language`; `include-header`; `paragraph-gap-seconds`; `paragraph-max-words`), where a section named after a site (`[YouTube]`) overrides any of them for that site only. Any site `yt-dlp` supports works as long as it offers captions in the json3 format. `yt-dlp` is not in the base Brewfile: without it the command stops with `brew install yt-dlp`. The same link gives the same text as on Windows. Covered by `Get-VideoTranscript.bats`, `vanilla.bats` and `shellrc.bats`; documented in the Helper module reference, the configuration page, a new guide and a troubleshooting entry.
@@ -131,7 +133,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Tests and CI.** One bats suite per command, the library suites, the docs and guide gates, shellcheck and shfmt, run by `Run-Tests` and by the `Unix Tests` check on macOS.
 - **Documentation.** The docsify site under `docs/unix/`: the getting-started overview, a man-style page per module, a configuration guide per command, configuration, bootstrap, workspaces, AI, software, backups, troubleshooting, the fork model and the roadmap.
 
-[Unreleased]: https://github.com/IvanPavlak/Foundation/compare/foundation/v0.2.1...HEAD
+[Unreleased]: https://github.com/IvanPavlak/Foundation/compare/foundation/v0.3.0...HEAD
+[0.3.0]: https://github.com/IvanPavlak/Foundation/compare/foundation/v0.2.1...foundation/v0.3.0
 [0.2.1]: https://github.com/IvanPavlak/Foundation/compare/foundation/v0.2.0...foundation/v0.2.1
 [0.2.0]: https://github.com/IvanPavlak/Foundation/compare/foundation/v0.1.0...foundation/v0.2.0
 [0.1.0]: https://github.com/IvanPavlak/Foundation/releases/tag/foundation/v0.1.0
