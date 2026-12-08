@@ -45,5 +45,5 @@ setup() {
 	run "${BASH:-bash}" "$cmd"
 	[ "$status" -ne 0 ]
 	[[ $output == *"npm is not installed => brew install mise, then mise use --global node@lts"* ]]
-	! grep -q '^brew ' "$BATS_TEST_TMPDIR/tool.log" 2>/dev/null
+	! grep -q '^brew ' "$BATS_TEST_TMPDIR/tool.log" 2>/dev/null || false
 }

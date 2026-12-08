@@ -36,5 +36,5 @@ setup() {
 	run "${BASH:-bash}" "$cmd"
 	[ "$status" -ne 0 ]
 	[[ $output == *"dotnet is not installed => brew install --cask dotnet-sdk"* ]]
-	! grep -q '^brew ' "$BATS_TEST_TMPDIR/tool.log" 2>/dev/null
+	! grep -q '^brew ' "$BATS_TEST_TMPDIR/tool.log" 2>/dev/null || false
 }

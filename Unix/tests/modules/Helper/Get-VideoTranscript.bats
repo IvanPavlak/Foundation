@@ -327,5 +327,5 @@ no_working_folder_left() { [ -z "$(ls -A "$TMPDIR")" ]; }
 	run transcript "$url" --print
 	[ "$status" -ne 0 ]
 	[ -z "$output" ]
-	! grep -q '^brew ' "$BATS_TEST_TMPDIR/tool.log" 2>/dev/null
+	! grep -q '^brew ' "$BATS_TEST_TMPDIR/tool.log" 2>/dev/null || false
 }
