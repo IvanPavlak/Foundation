@@ -37,3 +37,13 @@ setup() {
 	run "${BASH:-bash}" "$cmd" -- --help
 	grep -qx 'npm start -- --help' "$BATS_TEST_TMPDIR/tool.log"
 }
+
+@test "without npm it stops with the hint of external-tools.conf and offers no install" {
+	hide_tool npm
+	stub_tool brew
+	cd "$BATS_TEST_TMPDIR"
+	run "${BASH:-bash}" "$cmd"
+	[ "$status" -ne 0 ]
+	[[ $output == *"npm is not installed => brew install mise, then mise use --global node@lts"* ]]
+	! grep -q '^brew ' "$BATS_TEST_TMPDIR/tool.log" 2>/dev/null || false
+}

@@ -106,6 +106,7 @@ logging.conf|maintenance-interval-hours|24|lib/logfile.sh|logfile_setting mainte
 machines.conf|default|Test|lib/config.sh|printf '%s' "${fallback:-Test}"
 machines.conf|small-display-width|3000|lib/layout.sh|small-display-width) || limit=3000
 startup.conf|failure-report|tab|modules/Workflow/bin/Invoke-StartupTasks|startup_setting failure-report tab
+external-tools.conf|mode|ask|lib/foundation.sh|case ${mode:-ask} in
 transcript.conf|language|en|modules/Helper/bin/Get-VideoTranscript|setting language en
 transcript.conf|include-header|true|modules/Helper/bin/Get-VideoTranscript|setting include-header true
 transcript.conf|paragraph-gap-seconds|2|modules/Helper/bin/Get-VideoTranscript|setting paragraph-gap-seconds 2

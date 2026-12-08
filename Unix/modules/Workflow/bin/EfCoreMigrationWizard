@@ -41,7 +41,7 @@ choose() { # TITLE PROMPT OPTION... (one choice, empty when cancelled)
 simple() { awk -F. '{ print $NF }' | LC_ALL=C sort -u; }
 
 log_title "EF Core Migration Wizard"
-command -v dotnet >/dev/null 2>&1 || foundation_die "dotnet is not installed (brew install --cask dotnet-sdk)"
+foundation_require_tool dotnet
 
 log_step "[Searching for solution file]"
 solution=$(foundation_run Find-Item '*.sln' --select-first 2>/dev/null) || solution=$(foundation_run Find-Item '*.slnx' --select-first 2>/dev/null) || solution=''

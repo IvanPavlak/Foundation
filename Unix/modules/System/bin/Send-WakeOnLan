@@ -95,7 +95,7 @@ for name in "${machines[@]}"; do
 	fi
 done
 
-command -v python3 >/dev/null 2>&1 || foundation_die "python3 is required to send the magic packet (xcode-select --install)"
+foundation_require_tool python3
 
 send_packet() { # MAC BROADCAST PORT
 	python3 - "$1" "$2" "$3" <<'PY'

@@ -195,11 +195,8 @@ elif [ "$part" = all ] && [ -z "$api_name" ] && [ -z "$ui_name" ]; then
 	foundation_die "publish.conf: api-name and ui-name are both empty with archive off - both parts would land in the same folder; name one of them - nothing was run"
 fi
 
-[ "$want_api" -eq 0 ] || command -v dotnet >/dev/null 2>&1 || foundation_die "dotnet is not installed (brew install --cask dotnet-sdk)"
-if [ "$want_ui" -eq 1 ]; then
-	command -v npm >/dev/null 2>&1 || foundation_die "npm is not installed - node comes from mise: brew install mise, then mise use --global node@lts"
-	command -v jq >/dev/null 2>&1 || foundation_die "jq is not installed (brew install jq)"
-fi
+[ "$want_api" -eq 0 ] || foundation_require_tool dotnet
+[ "$want_ui" -eq 0 ] || foundation_require_tool npm jq
 [ "$archive" -eq 0 ] || command -v zip >/dev/null 2>&1 || foundation_die "zip is not installed"
 
 # ---------------------------------------------------------------------------------------------

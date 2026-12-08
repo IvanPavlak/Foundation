@@ -18,5 +18,5 @@ case ${1:-} in -h | --help)
 	exit 0
 	;;
 esac
-command -v dotnet >/dev/null 2>&1 || foundation_die "dotnet is not installed (brew install --cask dotnet-sdk)"
+foundation_require_tool dotnet
 exec dotnet run "$@"

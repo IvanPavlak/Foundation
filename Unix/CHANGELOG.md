@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **A command that needs an external tool now offers to install it: `foundation_require_tool` and the new `Unix/config/external-tools.conf`, the Foundation half of the WinuX `Confirm-ExternalTool`.** A tool only one command needs no longer has to be in a Brewfile. The command calls `foundation_require_tool NAME...` (`Unix/lib/foundation.sh`) and, when a tool is missing, one Yes/No question (Enter means No) offers the install; on Yes it is installed with Homebrew and the command carries on. On No, with `mode never`, without a terminal or without brew nothing is installed and the command stops with the brew command, as before. The catalog is the `tool NAME brew FORMULA` and `tool NAME cask CASK` lines of `external-tools.conf` (overlay `external-tools.local.conf`), with an optional `hint NAME TEXT` line that replaces the brew command in the message; a tool without a `tool` line is reported, never offered. Several missing tools get one question, and none is installed unless all can be. The question and brew's output go to standard error, so a command that prints data to a pipe stays clean. A tool installed this way is the latest version, is not pinned and is added to no Brewfile. The base catalog lists every external tool a command of Foundation calls (23 `tool` lines from `aerospace` to `yt-dlp`, and `hint` lines for `dotnet-ef`, `npm` and `python3`), so each can be offered on demand while the base Brewfile installs only a few; `Get-VideoTranscript` is the first command to use it: `transcript URL` on a Mac without `yt-dlp` asks, installs and writes the transcript. Covered by `Unix/tests/tools.bats`, `Get-VideoTranscript.bats` and `vanilla.bats`; documented on Configuration (the Files tables and its section), the Get-VideoTranscript guide and two troubleshooting entries.
+
+### Changed
+
+- **The commands that stopped on a missing tool now offer to install it.** `DotnetRun`, `DotnetBuildAndRun`, `EfCoreMigrationWizard` and the API part of `Publish-Project` (`dotnet`), `Invoke-GoogleTranslate` and the UI part of `Publish-Project` (`jq`), `Docker-Cleanup` (`docker`), `Run-Tests` (`bats`) and `Invoke-Onefetch --always` (`onefetch`) call `foundation_require_tool` in place of their own check: one Yes/No question, an install with Homebrew on Yes, and the old stop with the brew command otherwise. `NpmInstallAndStart`, the UI part of `Publish-Project` (`npm`) and `Send-WakeOnLan` (`python3`) go through it too and are reported with the `hint` line of `external-tools.conf`, since Homebrew does not install them here. The messages now read `NAME is not installed => HOW`. Documented in the Helper, Workflow, System and Tests module references.
+
 ## [0.3.0] - 2026-12-08
 
 ### Added

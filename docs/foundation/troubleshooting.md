@@ -222,6 +222,18 @@ running, `sample PID 3` shows what it is doing.
 
 ## Helpers
 
+### A command reports a missing tool but does not offer to install it
+
+**Problem:** A command stops with `NAME is not installed => brew install NAME` and never asks whether to install it.
+
+**Solution:** The question is only asked when `Unix/config/external-tools.conf` says `mode ask`, the tool has a `tool NAME brew|cask PACKAGE` line there, brew is installed, and a terminal can answer: a script, a scheduled run or a pipe that feeds the input gets the message alone. When a command misses several tools and one of them has no `tool` line, none is offered. Run the brew command the message names, or add the line to `external-tools.local.conf`; see [external-tools.conf](configuration.md#external-toolsconf).
+
+### A tool was installed but the command still stops
+
+**Problem:** After a Yes, brew finishes and the command ends with `NAME was installed but is not on PATH`.
+
+**Solution:** The formula installed a program under another name, or into a folder that is not on PATH. `brew list FORMULA` shows what it installed; the NAME of the `tool` line must be the executable the command looks for. Open a new terminal and run the command again once `command -v NAME` finds it.
+
 ### transcript fails with "HTTP Error 429" or the site refuses the captions
 
 **Problem:** `transcript URL` stops with `Could not fetch the [en] captions` or `Could not read the video`, followed by yt-dlp's own error, often `HTTP Error 429: Too Many Requests`.

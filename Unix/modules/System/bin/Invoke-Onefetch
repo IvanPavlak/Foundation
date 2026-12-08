@@ -89,8 +89,10 @@ setting() { [ -n "$file" ] && conf_value "$file" "$1" 2>/dev/null; }
 onefetch=${FOUNDATION_ONEFETCH:-onefetch}
 [ "$always" -eq 1 ] || [ "$(setting onefetch)" = on ] || quiet_exit "off (greeting.conf onefetch)"
 if ! command -v "$onefetch" >/dev/null 2>&1; then
-	[ "$always" -eq 0 ] || foundation_die "onefetch is not installed => brew install onefetch"
-	quiet_exit "onefetch is not installed"
+	[ "$always" -eq 1 ] || quiet_exit "onefetch is not installed"
+	# Asked for by name: offer the install. A stand-in named by FOUNDATION_ONEFETCH is never one.
+	[ -z "${FOUNDATION_ONEFETCH:-}" ] || foundation_die "onefetch is not installed => brew install onefetch"
+	foundation_require_tool onefetch
 fi
 [ "$measure" -eq 0 ] || [ "$(setting onefetch-auto-fit)" != off ] || quiet_exit "not counted (greeting.conf onefetch-auto-fit off)"
 

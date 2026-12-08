@@ -127,7 +127,7 @@ select_choices() {
 }
 [ ${#choices[@]} -eq 0 ] || select_choices
 
-command -v docker >/dev/null 2>&1 || foundation_die "The docker CLI is not installed => brew install --cask docker-desktop"
+foundation_require_tool docker
 if ! docker_running; then
 	# ask is the default and the fallback for an empty or unknown value, so a typo never
 	# silently starts Docker Desktop nor silently refuses to.
