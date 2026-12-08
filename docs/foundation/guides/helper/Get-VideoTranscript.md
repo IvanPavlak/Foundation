@@ -16,6 +16,8 @@ Writes the transcript of a video as a Markdown file, or prints it (alias `transc
 | [`transcript.conf`](../../configuration.md#transcriptconf) | `include-header true\|false` | `true` | Whether the transcript starts with the title, the channel and the link; `--no-header` leaves it out for one call |
 | [`transcript.conf`](../../configuration.md#transcriptconf) | `paragraph-gap-seconds N` | `2` | A pause in speech this long starts a new paragraph: a number from 0 to 3600, 0 never does |
 | [`transcript.conf`](../../configuration.md#transcriptconf) | `paragraph-max-words N` | `120` | A paragraph ends at the first sentence end after this many words: a whole number from 1 to 100000 |
+| [`external-tools.conf`](../../configuration.md#external-toolsconf) | `mode ask\|never` | `ask` | Whether a missing `yt-dlp` or `jq` is offered for install (Enter means No) or only reported |
+| [`external-tools.conf`](../../configuration.md#external-toolsconf) | `tool NAME brew\|cask PACKAGE` | `yt-dlp` and `jq` from Homebrew | The package a missing tool is installed with |
 | [`transcript.conf`](../../configuration.md#transcriptconf) | `[Site]` section | an empty `[YouTube]` | The same lines for the videos of one site only, named as yt-dlp reports the site (case-insensitive) |
 
 ## Decisions
@@ -55,7 +57,7 @@ Writes the transcript of a video as a Markdown file, or prints it (alias `transc
 
 ## Step 1: Install yt-dlp
 
-The command fetches the captions with yt-dlp, which the base `Unix/Brewfile` does not install, and reads them with `jq`, which it does. Without yt-dlp every call stops with `yt-dlp is not installed`.
+The command fetches the captions with yt-dlp, which the base `Unix/Brewfile` does not install, and reads them with `jq`, which it does. The first call that misses one of them asks whether to install it now ([`external-tools.conf`](../../configuration.md#external-toolsconf)), installs it with Homebrew on Yes and carries on. On No, without a terminal (a script, a pipe that feeds the input) or with `mode never`, the call stops with `yt-dlp is not installed => brew install yt-dlp`. To install it up front:
 
 ```bash
 brew install yt-dlp
@@ -109,6 +111,7 @@ transcript 'https://www.youtube.com/watch?v=VIDEO_ID' --print | head -n 20
 ```bash
 cat Unix/config/transcript.local.conf
 command -v yt-dlp jq
+cat Unix/config/external-tools.conf
 transcript 'https://www.youtube.com/watch?v=VIDEO_ID' --print --no-header | head -n 20
 ```
 

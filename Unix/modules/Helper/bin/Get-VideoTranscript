@@ -38,7 +38,9 @@
 # works as long as it offers captions in the json3 format. One video per call: a link into a
 # playlist gives that one video. Without URL the command asks for the link on the terminal: a
 # link on the clipboard is offered as the default and Enter takes it; otherwise an empty answer
-# is an error, and so is no terminal to ask on. Needs yt-dlp and jq.
+# is an error, and so is no terminal to ask on. Needs yt-dlp and jq: a missing one is offered
+# for install (Unix/config/external-tools.conf) and the command carries on after a Yes; on No,
+# or without a terminal, it stops with the brew command.
 _foundation=${BASH_SOURCE[0]}
 while [ -L "$_foundation" ]; do
 	_link=$(readlink "$_foundation")
@@ -124,8 +126,7 @@ clipboard_paste() {
 
 report log_title "Video Transcript"
 
-command -v yt-dlp >/dev/null 2>&1 || foundation_die "yt-dlp is not installed => brew install yt-dlp"
-command -v jq >/dev/null 2>&1 || foundation_die "jq is required => brew install jq"
+foundation_require_tool yt-dlp jq
 
 if [ -z "$url" ]; then
 	# A link on the clipboard is the usual case: it is offered, and Enter takes it.

@@ -908,6 +908,125 @@ foundation_has_terminal() {
 	[ -r "${FOUNDATION_TTY:-/dev/tty}" ] && { : <"${FOUNDATION_TTY:-/dev/tty}"; } 2>/dev/null
 }
 
+# ---------------------------------------------------------------------------------------------
+# External tools (Confirm-ExternalTool): a command names the tools it needs, and a missing one
+# the catalog config/external-tools.conf knows is offered for install.
+# ---------------------------------------------------------------------------------------------
+
+# Data lines of external-tools.conf (base, then overlay); nothing when the file does not exist.
+foundation__tool_lines() {
+	local file
+	declare -F conf_lines >/dev/null || foundation_load config || return 1
+	file=$(conf_path external-tools.conf) || return 0
+	conf_lines "$file"
+}
+
+# `KIND PACKAGE` of the last `tool NAME brew|cask PACKAGE` line; fails when NAME has none.
+# Usage: foundation__tool_entry NAME
+foundation__tool_entry() {
+	local line key name kind package found=''
+	while IFS= read -r line; do
+		read -r key name kind package _ <<<"$line"
+		foundation_ieq "$key" tool && [ "$name" = "$1" ] && [ -n "$package" ] || continue
+		kind=$(foundation_lower "$kind")
+		case $kind in
+			brew | cask) found="$kind $package" ;;
+		esac
+	done < <(foundation__tool_lines)
+	[ -n "$found" ] || return 1
+	printf '%s' "$found"
+}
+
+# What to tell the user when NAME is missing: its last `hint NAME TEXT...` line, else the brew
+# command of its `tool` line, else nothing. Usage: foundation__tool_hint NAME
+foundation__tool_hint() {
+	local line key name rest hint='' entry
+	while IFS= read -r line; do
+		read -r key name rest <<<"$line"
+		foundation_ieq "$key" hint && [ "$name" = "$1" ] && [ -n "$rest" ] && hint=$rest
+	done < <(foundation__tool_lines)
+	if [ -z "$hint" ] && entry=$(foundation__tool_entry "$1"); then
+		case $entry in
+			cask\ *) hint="brew install --cask ${entry#cask }" ;;
+			*) hint="brew install ${entry#brew }" ;;
+		esac
+	fi
+	printf '%s' "$hint"
+}
+
+# Installs one package with Homebrew, the latest version, with brew's own output on standard
+# error so a command that prints data stays clean. Standard input is left alone: a cask may ask
+# for the password. The only place a tool is installed. Usage: foundation__tool_install brew|cask PACKAGE
+foundation__tool_install() {
+	if [ "$1" = cask ]; then
+		brew install --cask "$2" >&2
+	else
+		brew install "$2" >&2
+	fi
+}
+
+# Reports every NAME as missing, each with its hint, and exits 1.
+foundation__tool_refuse() {
+	local name hint
+	for name in "$@"; do
+		hint=$(foundation__tool_hint "$name")
+		log_error "$name is not installed${hint:+ => $hint}"
+	done
+	exit 1
+}
+
+# Makes sure the tools a command needs are installed: returns when every NAME is on PATH and
+# exits 1 otherwise. A missing tool with a `tool` line in external-tools.conf is offered for
+# install: one Yes/No question names every missing tool (Enter means No) and Yes installs them
+# in order with Homebrew, then looks for each again. Nothing is asked and nothing is installed
+# with `mode never`, without a terminal, without brew, or when one of the missing tools has no
+# `tool` line: each is then reported with its hint. A tool that is found after its install
+# counts as installed whatever brew's status was; one that is still missing ends the command.
+# The question and brew's output go to standard error, never to standard output.
+# Usage: foundation_require_tool NAME...
+foundation_require_tool() {
+	local name seen entry mode list='' status i
+	local -a missing=() entries=()
+	for name in "$@"; do
+		command -v "$name" >/dev/null 2>&1 && continue
+		for seen in ${missing[@]+"${missing[@]}"}; do [ "$seen" = "$name" ] && continue 2; done
+		missing+=("$name")
+	done
+	[ ${#missing[@]} -gt 0 ] || return 0
+
+	mode=$(foundation__tool_lines | awk 'tolower($1) == "mode" { value = tolower($2) } END { print value }')
+	case ${mode:-ask} in
+		ask | never) ;;
+		*) foundation_die "external-tools.conf: mode must be ask or never, not [$mode]" ;;
+	esac
+
+	local offer=1
+	[ "${mode:-ask}" = ask ] && command -v brew >/dev/null 2>&1 && foundation_has_terminal || offer=0
+	for name in "${missing[@]}"; do
+		entry=$(foundation__tool_entry "$name") || {
+			offer=0
+			break
+		}
+		entries+=("$entry")
+		list="$list${list:+, }$name"
+	done
+	[ "$offer" -eq 1 ] && foundation_confirm "[Missing Tools]" "Install $list with Homebrew now?" || foundation__tool_refuse "${missing[@]}"
+
+	for ((i = 0; i < ${#missing[@]}; i++)); do
+		name=${missing[i]}
+		entry=${entries[i]}
+		log_title "Installing $name with Homebrew" >&2
+		printf '
+' >&2
+		status=0
+		foundation__tool_install "${entry%% *}" "${entry#* }" || status=$?
+		hash -r
+		command -v "$name" >/dev/null 2>&1 && continue
+		[ "$status" -ne 0 ] || foundation_die "$name was installed but is not on PATH => open a new terminal and run the command again"
+		foundation_die "Installing $name failed (brew exit status $status) => $(foundation__tool_hint "$name")"
+	done
+}
+
 # The prompt loop behind the three menus above, over FOUNDATION__SEL_VALUES (what an item resolves
 # to), FOUNDATION__SEL_KEYS (the spellings that name it, separated by \037) and FOUNDATION__SEL_LINES
 # (DEPTH<TAB>LABEL<TAB>TEXT per menu line). STYLE confirm draws the prompt in red.

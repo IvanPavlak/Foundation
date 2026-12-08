@@ -19,6 +19,6 @@ case ${1:-} in -h | --help)
 	exit 0
 	;;
 esac
-command -v npm >/dev/null 2>&1 || foundation_die "npm is not installed - node comes from mise: brew install mise, then mise use --global node@lts"
+foundation_require_tool npm
 npm install
 exec npm start "$@"

@@ -75,7 +75,7 @@ case $(foundation_lower "$input") in
 		;;
 esac
 
-command -v jq >/dev/null 2>&1 || foundation_die "jq is required => brew install jq"
+foundation_require_tool jq
 response=$(curl -sS -A 'Mozilla/5.0' -w '\n%{http_code}' --get "https://translate.googleapis.com/translate_a/single" \
 	--data-urlencode "client=gtx" --data-urlencode "sl=$source_code" \
 	--data-urlencode "tl=${target##* }" --data-urlencode "dt=t" \

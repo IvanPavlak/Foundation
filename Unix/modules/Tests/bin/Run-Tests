@@ -360,7 +360,7 @@ if [ ${#suites[@]} -eq 0 ] && [ "$lint" = off ]; then
 	exit 0
 fi
 if [ ${#suites[@]} -gt 0 ]; then
-	command -v bats >/dev/null 2>&1 || foundation_die "bats is not installed (brew install bats-core)"
+	foundation_require_tool bats
 	required_bats=$(tr -d '[:space:]' <"$tests/required-bats-version" 2>/dev/null)
 	bats_version=$(testrun_bats_version)
 	case $(testrun_bats_verdict "$bats_version" "$required_bats") in
