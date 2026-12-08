@@ -9,6 +9,7 @@ backups, project runs, deployment packages and the .NET/npm shorthands; see [the
 | ------- | ------------------- | ----- |
 | `Clear-OldBackups` | `backups.conf` | [Clear-OldBackups](Clear-OldBackups.md) |
 | `DotnetPublish` | `publish.conf`, `projects.conf` | [DotnetPublish](DotnetPublish.md) |
+| `Get-VideoTranscript` | `transcript.conf` | [Get-VideoTranscript](Get-VideoTranscript.md) |
 | `Invoke-GoogleTranslate` | `translate.conf` | [Invoke-GoogleTranslate](Invoke-GoogleTranslate.md) |
 | `List-Functions` | `list-functions.conf` | [List-Functions](List-Functions.md) |
 | `Loading-Spinner` | `spinners.conf` | [Loading-Spinner](Loading-Spinner.md) |

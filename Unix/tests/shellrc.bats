@@ -390,6 +390,7 @@ nrb NpmRunBuild
 pp Publish-Project
 c Show-TerminalGreeting
 translate Invoke-GoogleTranslate
+transcript Get-VideoTranscript
 ALIASES
 	[[ $output == *"alias l='ls -la'"* ]]
 }

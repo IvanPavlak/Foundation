@@ -220,6 +220,14 @@ back, `Unix/shell/autocomplete-guard.zsh` is the hard limit made for it: sourced
 plugin, it kills a worker still running after 10 seconds with its helper. To catch one still
 running, `sample PID 3` shows what it is doing.
 
+## Helpers
+
+### transcript fails with "HTTP Error 429" or the site refuses the captions
+
+**Problem:** `transcript URL` stops with `Could not fetch the [en] captions` or `Could not read the video`, followed by yt-dlp's own error, often `HTTP Error 429: Too Many Requests`.
+
+**Solution:** The site changed what it expects from a client or is throttling this address, and the installed yt-dlp is behind: update it with `brew upgrade yt-dlp` and try again a little later. For this site yt-dlp may also need a JavaScript runtime, which `brew install deno` provides. `yt-dlp --list-subs URL` shows whether yt-dlp can reach the captions at all, outside Foundation.
+
 ## Startup tasks
 
 The tasks of `startup.conf`; the walkthrough is

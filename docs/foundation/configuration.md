@@ -94,7 +94,7 @@ takes `@TYPE`. What the base files ship:
 | `greeting.conf` | the clear and fastfetch settings, onefetch off with no arguments, separator or colors (WinuX's base), no `image-logo` (every machine type shows the text logo of its fastfetch config) | its `@TYPE image-logo` lines; `onefetch on` with its arguments, separator and colors |
 | `spinners.conf` | the 19 styles of WinuX's base verbatim, plus Bounce | styles it changes |
 | `shell.conf` | the line kinds and a commented example, no setting: zsh keeps its own keys and history options | its line-editing values (Dotfiles: WinuX's effective PSReadLine block - `history-size 32767`, `edit-mode windows`, prefix search on the arrows, no duplicates, incremental saving, case-insensitive Tab, the prediction list in its own colours) |
-| `apps.conf`, `zones.conf`, `window.conf`, `list-functions.conf`, `backups.conf`, `logging.conf`, `dotnet.conf`, `translate.conf`, `vscode-profiles.conf` | sensible defaults | what it changes |
+| `apps.conf`, `zones.conf`, `window.conf`, `list-functions.conf`, `backups.conf`, `logging.conf`, `dotnet.conf`, `translate.conf`, `transcript.conf`, `vscode-profiles.conf` | sensible defaults | what it changes |
 
 Writers (Add-Workspace, Add-Project, Add-BrowserGroup and the
 [FoundationConfigurator](foundation-configurator.md)) write to the overlay; Add-WindowLayout creates a new
@@ -147,6 +147,7 @@ layout file in the set (and the set folder when it is missing, as on Windows).
 | `wallpapers.conf` | `WallpaperDarkSettings`, `WallpaperLightSettings` | Set-Wallpaper |
 | `spinners.conf` | `LoadingSpinners`, `DefaultSpinner` | the loading spinner of long waits, Loading-Spinner |
 | `translate.conf` | `DefaultTranslateLanguages` | Invoke-GoogleTranslate |
+| `transcript.conf` | `Transcript` (`OutputRoot`, `Language`, `IncludeHeader`, `ParagraphGapSeconds`, `ParagraphMaxWords`, in kebab-case; a `[Site]` section per site) | Get-VideoTranscript |
 | `repositories.conf` | `RepositoryGroups`, `Universal.GitHub.Base`, `RepositoryUpdate` | Update-Repositories, Initialize-Repository, Get-RepositoryHooks |
 | `startup.conf` | `Startup.Tasks`, `Startup.Conditions`, `Startup.FailureReport` | Invoke-StartupTasks, Invoke-StartupTask, Set-StartupTasks (Bootstrap's StartupTasks step); the StartupTasks stage of the shell rc reads only the gate they write |
 | `greeting.conf` | `TerminalGreeting`, `Universal.FastFetchImageLogo` | Show-TerminalGreeting (`c`), Invoke-Clear (`clear`), Invoke-Fastfetch (`fastfetch*`, `image-logo`), Invoke-Onefetch (`onefetch*`), Open-ProjectTerminals (`onefetch-in-project-terminals`) |
@@ -777,6 +778,21 @@ for into the `npmrc` (default `~/.npmrc`; a relative path starts at the reposito
 scope's packages there. A URL is the same registry with or without its trailing slash, and the
 last line of a URL wins, so an overlay line adds a scope to the base registry. The base ships
 GitHub Packages without a scope; the token is typed at the command's prompt, never stored here.
+
+### transcript.conf
+
+```
+output-root Transcripts
+language en
+include-header true
+paragraph-gap-seconds 2
+paragraph-max-words 120
+
+[YouTube]
+paragraph-gap-seconds 3
+```
+
+The settings of Get-VideoTranscript (`transcript`), the `Transcript` section of Windows. `output-root PATH` is where the transcript file lands: absolute, or relative to `~/Desktop`, which is also the default; the folder is created when it does not exist. `language CODE` is the caption language when `--language` is not given (`en` without a line). `include-header true|false` starts the transcript with the title, the channel and the link (`true` without a line; `--no-header` turns it off for one call). `paragraph-gap-seconds N` is the pause in speech that starts a new paragraph (2 without a line, a number from 0 to 3600, 0 never does) and `paragraph-max-words N` the word count after which a paragraph ends at the first sentence end (120 without a line, a whole number from 1 to 100000; a paragraph without a sentence end is cut at one and a half times as many). A `[Site]` section, named after the site as yt-dlp reports it (`[YouTube]`), holds the same lines and overrides them for videos of that site only; a site without a section uses the lines before the first section. The base ships the four defaults and an empty `[YouTube]`; personal values go in `transcript.local.conf`. A value out of range stops the command and names the line; Test-ConfigurationSchema checks only the `@TYPE` prefixes of this file. See the [Get-VideoTranscript guide](guides/helper/Get-VideoTranscript.md).
 
 ### ai-artifacts.conf and ai-harnesses.conf
 
