@@ -340,6 +340,7 @@ EOF_FOUNDATION_APPS
 	alias c='Show-TerminalGreeting'
 	alias l='ls -la'
 	alias translate='Invoke-GoogleTranslate'
+	alias transcript='Get-VideoTranscript'
 
 	# Windows command names the Unix half spells differently: Preview-LoadingSpinners is the
 	# --preview of Loading-Spinner, Create-CondaEnvironments the Bootstrap step's own command.

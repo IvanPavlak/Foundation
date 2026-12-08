@@ -1,0 +1,362 @@
+#!/usr/bin/env bash
+# Get-VideoTranscript - writes the transcript of a video as Markdown, or prints it. Alias: transcript
+#
+# Usage: Get-VideoTranscript [--language CODE] [--print] [--no-header] [--pass-thru] [--copy] [--open] [URL]
+#
+# Fetches the captions of the video at URL with yt-dlp and turns them into readable Markdown: a
+# header (title, channel, link, video id, upload date), a "## <chapter>" heading where the video
+# has chapters, and the text joined into paragraphs. A new paragraph starts where a chapter starts, after a pause in
+# speech of `paragraph-gap-seconds`, where the captions mark a change of speaker with ">>", and
+# at the first sentence end after `paragraph-max-words` words (after one and a half times as many
+# when no sentence end comes).
+#
+# By default the transcript is written to "<title>_<yyyyMMdd>_<HHmmss>.md" in the folder
+# `output-root` names (absolute, or relative to the Desktop; the Desktop when it is not set). An
+# existing file is never overwritten. The run is reported like every other command: a title, the
+# video and caption track being fetched, and the path of the saved file with its word count and
+# the length of the video.
+#
+# --copy also puts the transcript on the clipboard (pbcopy, else wl-copy or xclip), with --print
+# too. --open opens the saved file in its default app (open on macOS, xdg-open elsewhere); it
+# has no effect with --print.
+#
+# --pass-thru prints the path of the saved file to standard output and nothing else there, for a
+# script: `file=$(transcript URL --pass-thru)`; the report then goes to standard error. --print
+# prints the transcript instead and writes no file, so it can be piped:
+# `transcript URL --print | pbcopy`; nothing else is reported, and --pass-thru has no effect.
+# --no-header leaves the header out, whatever `include-header` says. Errors go to standard error.
+#
+# --language CODE picks the caption language (default `language`, en). A manual track in the
+# language is preferred (the exact code, then a regional one such as en-US); the automatic track
+# is used only in the video's own language (its "-orig" track first), never one of the site's
+# machine translations. A language without a track fails and names the video's
+# language and the languages that have manual captions.
+#
+# Settings are read from Unix/config/transcript.conf (the Transcript section of
+# Configuration.psd1). A section named after the site, as yt-dlp reports it ([YouTube], compared
+# case-insensitively), overrides any setting for videos of that site. Any site yt-dlp supports
+# works as long as it offers captions in the json3 format. One video per call: a link into a
+# playlist gives that one video. Without URL the command asks for the link on the terminal: a
+# link on the clipboard is offered as the default and Enter takes it; otherwise an empty answer
+# is an error, and so is no terminal to ask on. Needs yt-dlp and jq.
+_foundation=${BASH_SOURCE[0]}
+while [ -L "$_foundation" ]; do
+	_link=$(readlink "$_foundation")
+	case $_link in /*) _foundation=$_link ;; *) _foundation=$(dirname "$_foundation")/$_link ;; esac
+done
+. "$(dirname "$_foundation")/../../../lib/foundation.sh" || exit 1
+foundation_require_bash || exit 1
+foundation_load config
+
+foundation_normalize_args "$@"
+set -- "${FOUNDATION_ARGS[@]}"
+foundation_common_flags "$@"
+
+usage='Usage: transcript [--language CODE] [--print] [--no-header] [--pass-thru] [--copy] [--open] [URL]'
+url=''
+language_argument=''
+print=off
+no_header=off
+pass_thru=off
+copy=off
+open_file=off
+while [ $# -gt 0 ]; do
+	case $1 in
+		--language)
+			[ $# -ge 2 ] || foundation_die "$usage"
+			language_argument=$2
+			shift
+			;;
+		--print) print=on ;;
+		--no-header) no_header=on ;;
+		--pass-thru) pass_thru=on ;;
+		--copy) copy=on ;;
+		--open) open_file=on ;;
+		-v | --verbose) ;;
+		-*) foundation_die "Unknown option [$1] => $usage" ;;
+		*)
+			[ -z "$url" ] || foundation_die "One video per call => $usage"
+			url=$1
+			;;
+	esac
+	shift
+done
+# No link: it is asked for below, which needs a terminal.
+[ -n "$url" ] || foundation_has_terminal || foundation_die "$usage"
+
+# The report of a run: nothing with --print, which leaves standard output to the transcript; on
+# standard error with --pass-thru, which leaves it to the path. Usage: report LOG-FUNCTION TEXT
+report() {
+	[ "$print" = off ] || return 0
+	if [ "$pass_thru" = off ]; then
+		"$@"
+	elif [ -t 2 ]; then
+		LOG_FORCE_COLOR=1 "$@" >&2
+	else
+		"$@" >&2
+	fi
+}
+
+# The clipboard of the system: macOS first, then Wayland and X11. Both fail without a tool.
+# Usage: ... | clipboard_copy     clipboard_paste
+clipboard_copy() {
+	if command -v pbcopy >/dev/null 2>&1; then
+		pbcopy
+	elif command -v wl-copy >/dev/null 2>&1; then
+		wl-copy
+	elif command -v xclip >/dev/null 2>&1; then
+		xclip -selection clipboard
+	else
+		return 1
+	fi
+}
+clipboard_paste() {
+	if command -v pbpaste >/dev/null 2>&1; then
+		pbpaste
+	elif command -v wl-paste >/dev/null 2>&1; then
+		wl-paste --no-newline
+	elif command -v xclip >/dev/null 2>&1; then
+		xclip -selection clipboard -o
+	else
+		return 1
+	fi
+}
+
+report log_title "Video Transcript"
+
+command -v yt-dlp >/dev/null 2>&1 || foundation_die "yt-dlp is not installed => brew install yt-dlp"
+command -v jq >/dev/null 2>&1 || foundation_die "jq is required => brew install jq"
+
+if [ -z "$url" ]; then
+	# A link on the clipboard is the usual case: it is offered, and Enter takes it.
+	offered=$(clipboard_paste 2>/dev/null) || offered=''
+	offered=$(foundation_trim "$offered")
+	[[ $offered =~ ^https?://[^[:space:]]+$ ]] || offered=''
+	prompt='Enter the video link: '
+	[ -z "$offered" ] || prompt="Enter the video link (default: $offered): "
+	printf '\n%s' "$prompt" >&2
+	IFS= read -r url <"${FOUNDATION_TTY:-/dev/tty}" || url=''
+	url=$(foundation_trim "$url")
+	[ -n "$url" ] || url=$offered
+	[ -n "$url" ] || foundation_die "No video link given => $usage"
+fi
+
+conf=$(conf_path transcript.conf) || conf=''
+site=''
+
+# Value of KEY: the site section, then the top of the file, then FALLBACK.
+setting() { # KEY FALLBACK
+	local value='' lines
+	if [ -n "$conf" ]; then
+		if [ -n "$site" ] && lines=$(conf_section "$conf" "$site" 2>/dev/null); then
+			value=$(printf '%s\n' "$lines" | awk -v key="$(foundation_lower "$1")" 'tolower($1) == key { $1 = ""; sub(/^[ \t]+/, ""); value = $0 } END { print value }')
+		fi
+		[ -n "$value" ] || value=$(conf_value "$conf" "$1" 2>/dev/null) || value=''
+	fi
+	printf '%s' "${value:-$2}"
+}
+
+# The last ERROR line of what yt-dlp said, or FALLBACK.
+tool_error() { # OUTPUT FALLBACK
+	local line
+	line=$(printf '%s\n' "$1" | grep '^ERROR:' | tail -n 1)
+	printf '%s' "${line:-$2}"
+}
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/transcript.XXXXXX") || foundation_die "Could not create a working folder"
+# foundation_die exits, so the working folder is removed here whatever happens.
+trap 'rm -rf "$work"' EXIT
+base=$work/video
+info=$base.info.json
+
+# Call 1: the metadata alone. It names the site, which decides the settings.
+if ! tool_output=$(yt-dlp --skip-download --no-playlist --write-info-json -o "$base" "$url" 2>&1) || [ ! -s "$info" ]; then
+	foundation_die "Could not read the video [$url] => $(tool_error "$tool_output" 'yt-dlp failed')"
+fi
+
+site=$(jq -r '.extractor_key // ""' "$info") || foundation_die "Unexpected metadata from yt-dlp"
+title=$(jq -r '.title // ""' "$info")
+
+output_root=$(setting output-root '')
+language=${language_argument:-$(setting language en)}
+include_header=$(foundation_lower "$(setting include-header true)")
+gap=$(setting paragraph-gap-seconds 2)
+max_words=$(setting paragraph-max-words 120)
+
+case $include_header in
+	true | false) ;;
+	*) foundation_die "transcript.conf: include-header must be true or false, not [$include_header]" ;;
+esac
+{ [[ $gap =~ ^[0-9]{1,4}([.][0-9]{1,6})?$ ]] && awk -v gap="$gap" 'BEGIN { exit !(gap <= 3600) }'; } || foundation_die "transcript.conf: paragraph-gap-seconds must be a number from 0 to 3600, not [$gap]"
+foundation_whole_number "$max_words" 1 100000 || foundation_die "transcript.conf: paragraph-max-words must be a whole number from 1 to 100000, not [$max_words]"
+
+# The caption track: "manual KEY JSON3", "auto KEY JSON3" or "none". A manual track in the
+# language (the exact code, then a regional one), else the automatic track only when the language
+# is the video own one: a "<language>-orig" track (preferred: beside it the plain code can be the
+# site translation of a regional original, which is often refused), or the `language` of the
+# metadata by base code.
+track=$(jq -r --arg language "$language" '
+	def base: split("-")[0] | ascii_downcase;
+	def has_json3: if any(.[]?; .ext == "json3") then "1" else "0" end;
+	($language | ascii_downcase) as $want
+	| ((.subtitles // {}) | keys | map(select(. != "live_chat"))) as $manual
+	| ((.automatic_captions // {}) | keys) as $automatic
+	| (.language // "") as $original
+	| (($manual | map(select(ascii_downcase == $want)) | .[0])
+		// ($manual | map(select(ascii_downcase | startswith($want + "-"))) | .[0])) as $manual_key
+	| if $manual_key then "manual \($manual_key) \(.subtitles[$manual_key] | has_json3)"
+		else
+			(($automatic | map(select(ascii_downcase == $want + "-orig")) | .[0])
+				// ($automatic | map(select(ascii_downcase == ($want | base) + "-orig")) | .[0])
+				// (if $original != "" and ($original | base) == ($want | base)
+					then (($automatic | map(select(ascii_downcase == ($original | ascii_downcase))) | .[0])
+						// ($automatic | map(select(ascii_downcase == $want)) | .[0]))
+					else null end)) as $automatic_key
+			| if $automatic_key then "auto \($automatic_key) \(.automatic_captions[$automatic_key] | has_json3)" else "none" end
+		end
+' "$info") || foundation_die "Unexpected metadata from yt-dlp"
+
+read -r track_kind track_key track_json3 <<<"$track"
+
+if [ "$track_kind" = none ]; then
+	available=$(jq -r '"video language [\(.language // "unknown")], manual captions [\((.subtitles // {}) | keys | map(select(. != "live_chat")) | if length > 0 then join(", ") else "none" end)]"' "$info")
+	foundation_die "No [$language] captions for [$title] => $available; pick one with --language"
+fi
+[ "$track_json3" = 1 ] || foundation_die "The caption format of [$site] is not supported yet => only json3 captions can be read"
+
+# Call 2: the captions alone, from the metadata already on disk. yt-dlp exits 0 when it found no
+# captions, so the file is the proof. --sub-langs takes a regular expression: the dots of a code
+# are escaped.
+track_switch=--write-subs
+track_name=manual
+if [ "$track_kind" != manual ]; then
+	track_switch=--write-auto-subs
+	track_name=automatic
+fi
+report log_step "Fetching [$title] ($track_key, $track_name captions)"
+captions=$base.$track_key.json3
+tool_output=$(yt-dlp --load-info-json "$info" --skip-download "$track_switch" --sub-langs "${track_key//./\\.}" --sub-format json3 -o "$base" 2>&1) || true
+[ -s "$captions" ] || foundation_die "Could not fetch the [$track_key] captions of [$title] => $(tool_error "$tool_output" 'yt-dlp wrote no caption file')"
+
+# The body: paragraphs separated by one empty line, a heading where a chapter starts. Automatic
+# captions carry one word per segment with its own offset, so the pause is measured between
+# words; manual captions carry a whole line per event, so it is measured from the end of a line.
+# A sentence end: . ? or !, then any closing quotes and brackets.
+sentence_end="[.?!][\"')\\]]*\$"
+body=$(jq -r --slurpfile info "$info" --argjson gap "$gap" --argjson max "$max_words" --arg sentence_end "$sentence_end" '
+	def flush: if (.paragraph | length) > 0
+		then .lines += (if (.lines | length) > 0 then [""] else [] end) + [.paragraph | join(" ")] | .paragraph = []
+		else . end;
+	($gap * 1000) as $gap_ms
+	| (($max * 1.5) | ceil) as $hard
+	| ([$info[0].chapters[]? | select(.start_time != null)] | sort_by(.start_time)) as $chapters
+	| [ .events[]?
+		| select(.segs != null) as $event
+		| ($event.tStartMs // 0) as $start
+		| ([$event.segs[] | select(.tOffsetMs != null)] | length > 0) as $timed
+		| [ $event.segs[] | ($start + (.tOffsetMs // 0)) as $time | ((.utf8 // "") | [splits("\\s+")] | map(select(. != "")))[] | { time: $time, word: . } ] as $words
+		| ($words | length) as $count
+		| $words | to_entries[]
+		| .value + { end: (if .key == $count - 1 and ($timed | not) then $start + ($event.dDurationMs // 0) else null end) }
+	  ] as $tokens
+	| reduce $tokens[] as $token ({ lines: [], paragraph: [], last: null, chapter: -1, heading: null };
+		($token.word | startswith(">>")) as $marker
+		| ($token.word | sub("^>+"; "")) as $word
+		| ($marker or ($gap_ms > 0 and .last != null and ($token.time - .last) >= $gap_ms)) as $pause
+		| .broke = $pause
+		| until((.chapter + 1) >= ($chapters | length) or ($token.time / 1000) < $chapters[.chapter + 1].start_time;
+			.chapter += 1 | .heading = ($chapters[.chapter].title // "" | sub("^\\s+"; "") | sub("\\s+$"; "")) | .broke = true)
+		| (if .broke then flush else . end)
+		| .last = ($token.end // $token.time)
+		| if $word == "" then .
+			else
+				(if .heading != null and .heading != ""
+					then .lines += (if (.lines | length) > 0 then [""] else [] end) + ["## " + .heading] | .heading = null
+					else .heading = null end)
+				| .paragraph += [$word]
+				| if ((.paragraph | length) >= $max and ($word | test($sentence_end))) or (.paragraph | length) >= $hard then flush else . end
+			end)
+	| flush
+	| .lines[]
+' "$captions") || foundation_die "Unexpected captions from yt-dlp"
+[ -n "$body" ] || foundation_die "The [$track_key] captions of [$title] hold no text"
+
+header=''
+if [ "$include_header" = true ] && [ "$no_header" = off ]; then
+	header=$(jq -r --arg url "$url" '"# \(.title // "")", "", (if (.channel // "") != "" then "- Channel: \(.channel)" else empty end), "- URL: \(.webpage_url // $url)", (if (.id // "") != "" then "- Video ID: \(.id)" else empty end), ((.upload_date // "" | tostring) as $day | if ($day | test("^[0-9]{8}$")) then "- Uploaded: \($day[0:4])-\($day[4:6])-\($day[6:8])" else empty end), ""' "$info")
+	header+=$'\n'
+fi
+
+# The transcript as it is printed, written and copied.
+transcript_text() {
+	[ -z "$header" ] || printf '%s\n' "$header"
+	printf '%s\n' "$body"
+}
+
+copied=off
+if [ "$copy" = on ]; then
+	if transcript_text | clipboard_copy; then
+		copied=on
+	else
+		log_warning "No clipboard tool (pbcopy, wl-copy, xclip) => the transcript was not copied" >&2
+	fi
+fi
+
+if [ "$print" = on ]; then
+	transcript_text
+	exit 0
+fi
+
+# Same rule as archive-root of repositories.conf: absolute, or relative to the Desktop.
+output_folder=$HOME/Desktop
+output_root=$(foundation_expand_path "$output_root")
+case $output_root in
+	'') ;;
+	/*) output_folder=$output_root ;;
+	*) output_folder=$output_folder/$output_root ;;
+esac
+mkdir -p "$output_folder" || foundation_die "Could not create [$output_folder]"
+
+# One file-name rule on both systems: the characters Windows refuses are dropped everywhere.
+name=$(jq -r '(.title // "") | gsub("[\\\\/:*?\"<>|\\p{Cc}]"; "") | gsub("\\s+"; " ") | sub("^[ .]+"; "") | sub("[ .]+$"; "") | .[0:120] | sub("[ .]+$"; "")' "$info" 2>/dev/null) || name=''
+[ -n "$name" ] || name=$(jq -r '.id // ""' "$info")
+[ -n "$name" ] || name=transcript
+
+stem=${name}_$(date +%Y%m%d_%H%M%S)
+output_file=$output_folder/$stem.md
+suffix=2
+while [ -e "$output_file" ]; do
+	output_file=$output_folder/${stem}_$suffix.md
+	suffix=$((suffix + 1))
+done
+
+transcript_text >"$output_file" || foundation_die "Could not write [$output_file]"
+
+# The words of the text alone (no chapter headings), and the length of the video when it is known.
+words=$(printf '%s\n' "$body" | grep -v '^## ' | wc -w | tr -d ' ')
+stats="$words words"
+[ "$words" != 1 ] || stats='1 word'
+seconds=$(jq -r '(.duration // 0) | if type == "number" and . > 0 then floor else 0 end' "$info" 2>/dev/null) || seconds=0
+foundation_whole_number "$seconds" 1 999999999 || seconds=0
+if [ "$seconds" -gt 0 ]; then
+	if [ "$seconds" -ge 3600 ]; then
+		stats="$stats, $(printf '%d:%02d:%02d' $((seconds / 3600)) $((seconds % 3600 / 60)) $((seconds % 60)))"
+	else
+		stats="$stats, $(printf '%d:%02d' $((seconds / 60)) $((seconds % 60)))"
+	fi
+fi
+
+report log_success "Saved [$output_file] ($stats)"
+[ "$copied" = off ] || report log_success "Copied to the clipboard"
+
+if [ "$open_file" = on ]; then
+	# `open` is the opener of macOS alone: elsewhere that name can be another tool.
+	opener=xdg-open
+	[ "$(uname -s)" != Darwin ] || opener=open
+	if command -v "$opener" >/dev/null 2>&1; then
+		"$opener" "$output_file" >/dev/null 2>&1
+	else
+		log_warning "No opener ($opener) => the file was not opened" >&2
+	fi
+fi
+[ "$pass_thru" = off ] || printf '%s\n' "$output_file"
