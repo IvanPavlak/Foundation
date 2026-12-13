@@ -54,6 +54,7 @@ It is also model-invoked, so "configure Foundation on this Mac with me" or "add 
     | `layouts/<Type>/<Workspace>_<Type>.conf` | `Modules/Window/Layouts/<Type>/<Workspace>_<Type>.psd1`, one per Windows machine type |
     | `machines.conf` | `HostnameToMachineType`, `BasePaths` |
     | `startup.conf` | `Startup.Tasks`, `Startup.Conditions`, `Startup.FailureReport` |
+    | `login-items.conf` | `LoginItems` (`item PATH` is `Path` to the app's executable; `hidden` has no Windows key, it is the app's own switch in `Arguments`) |
     | `wake-on-lan.conf`, `pdfs.conf`, `obsidian.conf` | `WakeOnLanConfig`, `AcrobatPdfGroups`, `Obsidian` |
     | `Unix/Brewfile.local` | the app-list overlays (`*.local.csv`), for a package Windows has a winget, Scoop or Chocolatey id for |
 

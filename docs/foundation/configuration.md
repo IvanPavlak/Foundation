@@ -137,7 +137,7 @@ layout file in the set (and the set folder when it is missing, as on Windows).
 | `system-defaults.conf` | `ExplorerOptions`, `TaskbarSettings`, `VisualEffects` | Set-SystemDefaults |
 | `power.conf` | `PowerPlans`, `PowerButtonActions` | Set-PowerSettings |
 | `dock.conf` | `TaskbarConfiguration` | Set-DockPins |
-| `login-items.conf` | (Windows Startup apps) | Set-LoginItems |
+| `login-items.conf` | `LoginItems` | Set-LoginItems |
 | `dotnet.conf` | `DotnetEFVersion`, `MachineSpecificPaths.NuGetConfig`, `DotnetProjectsSearchPath`, the .NET 6 SDK of `WinGetApps.local.csv` | Install-DotnetEf, Install-DotnetSdks (`sdk-channel`), Configure-NuGetConfig, Determine-DotnetDependencies |
 | `npm.conf` | `PathTemplates.NpmConfig`, `NpmRegistries` | Configure-NpmConfig |
 | `conda-environments.conf` | `BootstrapConfig.DataFiles.CondaEnvironments`, `CondaUpdateBase` | Install-CondaEnvironments |
