@@ -15,7 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - **The commands that stopped on a missing tool now offer to install it.** `DotnetRun`, `DotnetBuildAndRun`, `EfCoreMigrationWizard` and the API part of `Publish-Project` (`dotnet`), `Invoke-GoogleTranslate` and the UI part of `Publish-Project` (`jq`), `Docker-Cleanup` (`docker`), `Run-Tests` (`bats`) and `Invoke-Onefetch --always` (`onefetch`) call `foundation_require_tool` in place of their own check: one Yes/No question, an install with Homebrew on Yes, and the old stop with the brew command otherwise. `NpmInstallAndStart`, the UI part of `Publish-Project` (`npm`) and `Send-WakeOnLan` (`python3`) go through it too and are reported with the `hint` line of `external-tools.conf`, since Homebrew does not install them here. The messages now read `NAME is not installed => HOW`. Documented in the Helper, Workflow, System and Tests module references.
-- **The Configuration page and FoundationConfigurator map `login-items.conf` to its Windows counterpart, the WinuX `LoginItems` key.** Both said Windows had no such key. `item PATH` is an entry's `Path`; `hidden` has no Windows key and is the app's own switch in `Arguments`. Documentation only.
+- **The Configuration page, FoundationConfigurator and the Bootstrap steps table map `login-items.conf` to its Windows counterpart, the WinuX `LoginItems` key.** The Configuration page said Windows had no such key, FoundationConfigurator left it out, and the Bootstrap steps table gave the step no Windows analog. `item PATH` is an entry's `Path`; `hidden` has no Windows key and is the app's own switch in `Arguments`. Documentation only.
 
 ## [0.3.0] - 2026-12-08
 
