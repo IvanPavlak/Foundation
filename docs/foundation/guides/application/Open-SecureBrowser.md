@@ -1,7 +1,7 @@
 # Open-SecureBrowser
 
 Opens Tor Browser with the given URLs, or a private window of the default browser when Tor Browser
-is not installed; the SecureBrowser workspace action.
+is not installed.
 
 > [!NOTE]
 > Every value on this page belongs in the `.local.conf` overlay of its file
