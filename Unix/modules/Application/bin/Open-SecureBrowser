@@ -3,7 +3,7 @@
 #
 # Usage: Open-SecureBrowser [URL...]
 #
-# The SecureBrowser workspace action. Tor Browser (brew install --cask tor-browser) opens with
+# Tor Browser (brew install --cask tor-browser) opens with
 # the given URLs; it counts as installed when /Applications/Tor Browser.app exists, else when
 # Spotlight knows an app of its bundle id, org.torproject.torbrowser (installed elsewhere, such as
 # ~/Applications). When it is not installed the default browser opens a

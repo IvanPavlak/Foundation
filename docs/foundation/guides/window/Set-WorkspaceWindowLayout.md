@@ -12,7 +12,7 @@ its zone set, the macOS twin of the Windows Set-WorkspaceWindowLayout.
 
 | File | Line | Default (base) | What it controls |
 | ---- | ---- | -------------- | ---------------- |
-| [`layouts/<Type>/<Workspace>_<Type>.conf`](../../configuration.md#layoutsworkdotfiles_workconf) | `[Workspace]` | the `Test` set: Default, Empty, Example, Fullscreen, SecureBrowser, Test | The layout of one workspace, one file per workspace and layout set, named after the section |
+| [`layouts/<Type>/<Workspace>_<Type>.conf`](../../configuration.md#layoutsworkdotfiles_workconf) | `[Workspace]` | the `Test` set: Default, Empty, Example, Fullscreen, Test | The layout of one workspace, one file per workspace and layout set, named after the section |
 | [`layouts/<Type>/<Workspace>_<Type>.conf`](../../configuration.md#layoutsworkdotfiles_workconf) | `layout DESKTOP ZONESET` | none | The zone set of a desktop (an AeroSpace workspace, `alt-DESKTOP`); a desktop with windows but no `layout` line is skipped |
 | [`layouts/<Type>/<Workspace>_<Type>.conf`](../../configuration.md#layoutsworkdotfiles_workconf) | `DESKTOP ZONE APP [TITLE]` | none | One window: an `apps.conf` token or a role (`Terminal`, `Browser`) placed in ZONE of DESKTOP; TITLE is exact, `*wildcard*` or regex and may contain spaces |
 | [`layouts/<Type>/<Workspace>_<Type>.conf`](../../configuration.md#layoutsworkdotfiles_workconf) | `monitor NAME` | `Primary` | The monitor the following lines target; only `Primary` is placed yet, other entries are skipped with a warning |

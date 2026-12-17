@@ -12,7 +12,7 @@ layout), records what it opened for Close-Workspace and appends a benchmark row 
 
 | File | Line | Default (base) | What it controls |
 | ---- | ---- | -------------- | ---------------- |
-| [`workspaces.conf`](../../configuration.md#workspacesconf) | `[Workspace]` and its action lines | Example, Test, Fullscreen, Empty, Default, SecureBrowser | A workspace: one action per line, run top to bottom (a Foundation command, `Open-<App>` for an `apps.conf` app, or `Return`); `@TYPE`, `%SET` and `+A,B` / `+!A,B` prefixes limit a line; a trailing `&` runs an app-starting action in the background |
+| [`workspaces.conf`](../../configuration.md#workspacesconf) | `[Workspace]` and its action lines | Example, Test, Fullscreen, Empty, Default | A workspace: one action per line, run top to bottom (a Foundation command, `Open-<App>` for an `apps.conf` app, or `Return`); `@TYPE`, `%SET` and `+A,B` / `+!A,B` prefixes limit a line; a trailing `&` runs an app-starting action in the background |
 | [`workspaces.conf`](../../configuration.md#workspacesconf) | `default-workspace NAME` | `Default` | What an empty Enter at the workspace menu opens |
 | [`workspaces.conf`](../../configuration.md#workspacesconf) | `template NAME`, `set`, `replace`, `drop`, `add` | none | A workspace that stamps out a template under its own name, with its changes |
 | [`workspaces.conf`](../../configuration.md#workspacesconf) | `benchmark on\|off` | `off` | Whether each open appends a row for Get-WorkspaceBenchmark (off without a line, as WinuX's `WorkspaceBenchmark.Enabled`) |
@@ -30,7 +30,7 @@ layout), records what it opened for Close-Workspace and appends a benchmark row 
 
 1. Which workspaces exist and what does each open?
     - Options: one `[Workspace]` section per workspace with its action lines, usually `Open-<App>` lines, `Open-Project`, `Open-Browser GROUP...`, `Set-WorkspaceWindowLayout {Workspace}` and `Focus-VirtualDesktop 1`. An action macOS does not have is reported and skipped.
-    - Default: the base workspaces (Example, Test, Fullscreen, Empty, Default, SecureBrowser).
+    - Default: the base workspaces (Example, Test, Fullscreen, Empty, Default).
     - More detail: [`workspaces.conf`](../../configuration.md#workspacesconf)
 2. What should a bare `w` open on Enter?
     - Options: `default-workspace NAME`, a workspace section; a name without a section makes Enter cancel.

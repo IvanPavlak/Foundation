@@ -158,8 +158,8 @@ _foundation_stage_done() {
 #   Import-Module Terminal-Icons       ->  eza --icons, when installed
 #
 # Nothing here is enforced: every behaviour comes from a shell.conf line (the base ships none),
-# and without one zsh keeps its own default. The completion system is started plainly; only completion-ignore-case
-# adds a style.
+# and without one zsh keeps its own default. The completion system is started plainly; only
+# completion-ignore-case adds a style.
 #
 # The PowerShell original wraps its PSReadLine calls in try/catch because "a
 # cosmetic feature must never break shell startup". Same rule applies here: every

@@ -12,7 +12,7 @@ template instance of `workspace-templates.conf` that `w NAME` opens.
 
 | File | Line | Default (base) | What it controls |
 | ---- | ---- | -------------- | ---------------- |
-| [`workspaces.conf`](../../configuration.md#workspacesconf) | `[Workspace]` | Example, Test, Fullscreen, Empty, Default, SecureBrowser | The workspace; Add-Workspace writes the section and refuses a name already in the base file or the overlay |
+| [`workspaces.conf`](../../configuration.md#workspacesconf) | `[Workspace]` | Example, Test, Fullscreen, Empty, Default | The workspace; Add-Workspace writes the section and refuses a name already in the base file or the overlay |
 | [`workspaces.conf`](../../configuration.md#workspacesconf) | `ACTION ARGS...` | per base workspace | One action, written for each `--action "LINE"`; without any, `Set-WorkspaceWindowLayout NAME` |
 | [`workspaces.conf`](../../configuration.md#workspacesconf) | `template NAME` | none | Written for `--template NAME`: the section stamps out that template instead of listing actions |
 | [`workspaces.conf`](../../configuration.md#workspacesconf) | `set NAME VALUE...` | none | A template variable, written for each `--set NAME=VALUE` |

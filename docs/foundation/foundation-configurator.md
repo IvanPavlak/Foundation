@@ -174,7 +174,7 @@ Section `[Project]`; lines `path KEY DIR`, `action ...`, `tab KEY [DIR]`, `run K
 
 A layout is `Unix/config/layouts/<Type>/<Workspace>_<Type>.conf` holding one `[Workspace]` section: `layout DESKTOP ZONESET` lines, then `DESKTOP ZONE APP [TITLE]` lines. Zone sets come from `zones.conf` (`Visualize-Layouts --display-available-layouts` draws them all, read-only).
 
-1. **Model on an existing workspace?** Offer the closest existing layout (a project workspace usually mirrors `Dotfiles` or `WinuX`) and show it. Default: yes, the closest one.
+1. **Model on an existing workspace?** Offer the closest existing layout (a project workspace usually mirrors another project workspace) and show it. Default: yes, the closest one.
 2. **Per desktop: the zone set, then which window goes in each zone** (an `apps.conf` token or a role: `Terminal`, `Browser`), and its title pattern (a plain word is a substring, `*x*` a wildcard, anything else a regex). A browser window's pattern matches the first URL of its group.
 3. **Which layout sets?** Every set in `Unix/config/layouts/` must get a file, or `Test-ConfigurationSchema` reports the workspace. Default: the same layout in every set, adjusted only where the user says the screen differs.
 4. **Project variants?** Only for a workspace opened for different projects (`w Client MyProject`): which desktops look different for which project. Each becomes a `project A,B` block after the base lines whose `layout` and window lines replace that desktop's. Default: none.

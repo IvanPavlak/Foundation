@@ -1,10 +1,9 @@
 # macOS Workspaces
 
-`w Dotfiles` on a Mac does what it does on Windows: opens Claude Desktop, the Dotfiles project (VS
-Code plus its `Dotfiles.ROOT` WezTerm tab in the terminal you typed `w` in), one Firefox window
-per browser group, waits for every window of the layout, tiles desktop 1 as Code | WezTerm
-(67.25/32.75), desktop 2 as Claude | Firefox, desktop 3 as Firefox | Firefox (50/50), and lands on
-desktop 1. `cw` closes exactly what it opened. See [Configuration](configuration.md) for the files
+`w NAME` on a Mac does what it does on Windows: runs the actions of the workspace's section of
+`workspaces.conf` (apps, projects with their VS Code window and WezTerm tabs, one browser window
+per group), waits for every window of its layout, tiles each desktop as the layout file says and
+lands on the desktop the workspace focuses. `cw` closes exactly what it opened. See [Configuration](configuration.md) for the files
 and [Unix Commands](commands.md) for every command.
 
 > [!NOTE]
