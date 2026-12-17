@@ -68,8 +68,8 @@ takes `@TYPE`. What the base files ship:
 | --- | --- | --- |
 | `machines.conf` | `type Test`, `default Test`, `small-display-width 3000` | its `type` lines, `host`, `default`, `small-display`, `layout-override`, `dev-root` (Initialize-Configuration writes `host` and `@TYPE dev-root` on a fresh clone) |
 | `git.conf` | comments only | `name`, `email`: the git identity Initialize-Configuration writes and the GitIdentity step sets; `status-arguments` for GitStatus (without one `gs` runs `git status --short`, the WinuX base) |
-| `layouts/` | the `Test` set (Default, Empty, Example, Fullscreen, SecureBrowser, Test) | its own sets (`Work/`, `Laptop/`), one file per workspace |
-| `workspaces.conf` | `default-workspace Default`, the layout settings, `benchmark off` with `benchmark-display table` and history 10, Example, Test (its Mac apps), Fullscreen, Empty (closes no tab), Default (closes every tab, the calling one last), SecureBrowser - WinuX's base values | its workspaces, its benchmark lines (Dotfiles: off, history 50, and Empty and Default closing only the calling tab, as its Windows overlay) |
+| `layouts/` | the `Test` set (Default, Empty, Example, Fullscreen, Test) | its own sets (`Work/`, `Laptop/`), one file per workspace |
+| `workspaces.conf` | `default-workspace Default`, the layout settings, `benchmark off` with `benchmark-display table` and history 10, Example, Test (its Mac apps), Fullscreen, Empty (closes no tab), Default (closes every tab, the calling one last) - WinuX's base values | its workspaces, its benchmark lines (Dotfiles: off, history 50, and Empty and Default closing only the calling tab, as its Windows overlay) |
 | `workspace-templates.conf` | a commented example | its templates (Dotfiles: `Project`, `Notes`) |
 | `projects.conf` | `[Dotfiles]`, the repository itself, with a ROOT tab and a DOCS tab running the docs server (WinuX's base self project), and the showcase `[ExampleProject]` (API and UI tabs, the PostgreSQL stack) | its projects (Dotfiles: one ROOT tab serving the docs, as its Windows overlay) |
 | `publish.conf` | WinuX's base `PublishProject` defaults and steps, an empty `[ExampleProject]` section | its projects' sections and changed defaults |
@@ -255,7 +255,7 @@ layout 3 One
 
 One file per workspace and layout set, as on Windows; it holds that workspace's one section
 (Test-ConfigurationSchema checks the name matches). Every repository ships the `Test` set
-(Default, Empty, Example, Fullscreen, SecureBrowser, Test); a fork adds its own sets (`Work/`, `Laptop/`). A
+(Default, Empty, Example, Fullscreen, Test); a fork adds its own sets (`Work/`, `Laptop/`). A
 layout a workspace names must exist in every set a machine uses - the sets `machines.conf` maps
 a host, the default or the small display to. `layout DESKTOP ZONESET`, then
 `DESKTOP ZONE APP [TITLE]`. APP is an `apps.conf` token or a role

@@ -12,7 +12,7 @@ in this machine's layout set or the sets named, for Set-WorkspaceWindowLayout to
 
 | File | Line | Default (base) | What it controls |
 | ---- | ---- | -------------- | ---------------- |
-| [`layouts/<Type>/<Workspace>_<Type>.conf`](../../configuration.md#files) | `[Workspace]` | the `Test` set ships Default, Empty, Example, Fullscreen, SecureBrowser and Test | The file Add-WindowLayout creates, one per set; a workspace that already has a layout in that set is refused |
+| [`layouts/<Type>/<Workspace>_<Type>.conf`](../../configuration.md#files) | `[Workspace]` | the `Test` set ships Default, Empty, Example, Fullscreen and Test | The file Add-WindowLayout creates, one per set; a workspace that already has a layout in that set is refused |
 | [`layouts/<Type>/<Workspace>_<Type>.conf`](../../configuration.md#files) | `layout DESKTOP ZONESET` | written as `layout 1 Zero` | The zone set of a desktop (`zones.conf`) |
 | [`layouts/<Type>/<Workspace>_<Type>.conf`](../../configuration.md#files) | `DESKTOP ZONE APP [TITLE]` | written as `1 Fullscreen Code` | One window: VS Code full screen on desktop 1, to customise |
 | [`machines.conf`](../../configuration.md#files) | `layout-override TYPE OTHER` | none | Machine TYPE uses OTHER's layout set; picks the set when no `--machine-type` is given |
