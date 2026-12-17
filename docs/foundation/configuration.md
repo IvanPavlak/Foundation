@@ -13,7 +13,7 @@ To fill them in by interview, run the [FoundationConfigurator](foundation-config
   command) may contain spaces.
 - `NAME.local.conf` next to `NAME.conf` replaces same-named sections and adds lines before the
   first section - the `Configuration.local.psd1` idea, per file. A generic repository keeps
-  these overlays out of git; a personal fork may commit them, as Dotfiles does.
+  these overlays out of git; a personal fork may commit them.
 - A data line of any file may start with `@TYPE` (or `@Laptop,Work`): it applies only on those
   machine types of `machines.conf` (its `type` lines), and every other machine skips it. Every reader applies the
   filter, so it works for every line kind, `step` lines included (`@Laptop step Power on`); a
@@ -60,7 +60,7 @@ To fill them in by interview, run the [FoundationConfigurator](foundation-config
 ## Base and overlay
 
 Every base file holds only what a generic clone needs; a fork's own values live in its
-`NAME.local.conf` overlays (Dotfiles commits them, a generic clone keeps them out of git), the
+`NAME.local.conf` overlays (a personal fork may commit them, a generic clone keeps them out of git), the
 `Configuration.psd1` / `Configuration.local.psd1` split of Windows. Every line kind of every file
 takes `@TYPE`. What the base files ship:
 
@@ -69,31 +69,31 @@ takes `@TYPE`. What the base files ship:
 | `machines.conf` | `type Test`, `default Test`, `small-display-width 3000` | its `type` lines, `host`, `default`, `small-display`, `layout-override`, `dev-root` (Initialize-Configuration writes `host` and `@TYPE dev-root` on a fresh clone) |
 | `git.conf` | comments only | `name`, `email`: the git identity Initialize-Configuration writes and the GitIdentity step sets; `status-arguments` for GitStatus (without one `gs` runs `git status --short`, the WinuX base) |
 | `layouts/` | the `Test` set (Default, Empty, Example, Fullscreen, Test) | its own sets (`Work/`, `Laptop/`), one file per workspace |
-| `workspaces.conf` | `default-workspace Default`, the layout settings, `benchmark off` with `benchmark-display table` and history 10, Example, Test (its Mac apps), Fullscreen, Empty (closes no tab), Default (closes every tab, the calling one last) - WinuX's base values | its workspaces, its benchmark lines (Dotfiles: off, history 50, and Empty and Default closing only the calling tab, as its Windows overlay) |
-| `workspace-templates.conf` | a commented example | its templates (Dotfiles: `Project`, `Notes`) |
-| `projects.conf` | `[Dotfiles]`, the repository itself, with a ROOT tab and a DOCS tab running the docs server (WinuX's base self project), and the showcase `[ExampleProject]` (API and UI tabs, the PostgreSQL stack) | its projects (Dotfiles: one ROOT tab serving the docs, as its Windows overlay) |
+| `workspaces.conf` | `default-workspace Default`, the layout settings, `benchmark off` with `benchmark-display table` and history 10, Example, Test (its Mac apps), Fullscreen, Empty (closes no tab), Default (closes every tab, the calling one last) - WinuX's base values | its workspaces, its benchmark lines |
+| `workspace-templates.conf` | a commented example | its templates |
+| `projects.conf` | `[Dotfiles]`, the repository itself, with a ROOT tab and a DOCS tab running the docs server (WinuX's base self project), and the showcase `[ExampleProject]` (API and UI tabs, the PostgreSQL stack) | its projects |
 | `publish.conf` | WinuX's base `PublishProject` defaults and steps, an empty `[ExampleProject]` section | its projects' sections and changed defaults |
 | `browser-groups.conf` | example groups the base workspaces open (Google, AI, Email, Calendar, News, YouTube) | every group it uses, the example names included |
 | `repositories.conf` | `base https://github.com`, `[Private]` with the repository itself | its `base`, its groups |
 | `startup.conf` | `failure-report tab` and the `Network` condition (a default route exists), no task | its conditions and tasks |
 | `vscode-folders.conf`, `vscode-workspaces.conf` | the repository folder and `ExampleProject`, the workspaces `directory` | its folders, its `default` lines |
 | `dock.conf`, `login-items.conf` | `clear off` and WezTerm; AeroSpace | `clear on` and its pins; its login items (`-item` takes one back) |
-| `theme.conf`, `wallpapers.conf` | the SetWallpaper step, the shipped `WinuX_Test` prompt, no `list-color` line (eza's own colours); `Black.jpg` / `White.png` for Test and Default | its `theme`, `prompt-theme` and `list-color` lines (Dotfiles: the user in orange, the date in red); its `[Dark]` / `[Light]` |
+| `theme.conf`, `wallpapers.conf` | the SetWallpaper step, the shipped `WinuX_Test` prompt, no `list-color` line (eza's own colours); `Black.jpg` / `White.png` for Test and Default | its `theme`, `prompt-theme` and `list-color` lines; its `[Dark]` / `[Light]` |
 | `kill-all.conf` | every step, keep Terminal, Finder and AeroSpace, quit Code | its `step`, `keep` and `quit` lines |
 | `obsidian.conf` | an example vault `directory`, a commented `settings` example | its vault, its `settings` folder |
 | `system-defaults.conf`, `power.conf`, `bootstrap.conf` | the generic groups, steps and values | whole sections it changes (an empty one turns a group off), its `step` lines |
 | `docker.conf`, `conda-environments.conf` | the PostgreSQL stack, timeouts, cleanup actions; the macOS folder | its stacks; its `env` lines |
-| `special-folders.conf` | the line kinds and a commented example, no folder | its `folder` lines (Dotfiles: Downloads and Screenshots on the Desktop) |
+| `special-folders.conf` | the line kinds and a commented example, no folder | its `folder` lines |
 | `language.conf` | the line kinds and a commented example, no entries | its display languages, locales, keyboard layouts and sets, and its defaults |
-| `ai-artifacts.conf` | `use rules CoreAiRules` (the example rules) and commented source examples; no `deploy` line, no source | its `deploy` lines, sources, `exclude` and `use` lines (Dotfiles: Claude Code, Codex and Gemini CLI, a local skills repository as a checkout and a manifest source, its own rules) |
-| `ai-profiles.conf` | the line kinds and a commented example; no profile, so profiles are off | its `host`, `default`, `shared` and `default-owner` lines and one `[Profile]` section each (Dotfiles: `Personal` by default, `Work` for one named host) |
+| `ai-artifacts.conf` | `use rules CoreAiRules` (the example rules) and commented source examples; no `deploy` line, no source | its `deploy` lines, sources, `exclude` and `use` lines |
+| `ai-profiles.conf` | the line kinds and a commented example; no profile, so profiles are off | its `host`, `default`, `shared` and `default-owner` lines and one `[Profile]` section each |
 | `ai-harnesses.conf` | the inactive catalogue: `claude-code`, `codex`, `gemini-cli`, `copilot` | a section of its own for another app, or one replacing a base harness |
 | `ai-marketplaces.conf`, `wake-on-lan.conf`, `pdfs.conf` | a commented example, no entries | its marketplaces and `[plugin:NAME]` sections, machines and PDF groups |
 | `package-pins.conf` | the line kind and a commented example, no pin | its `brew FORMULA` lines |
-| `ai-mcp-servers.conf` | the line kinds and a commented example; no `deploy` line, no server | its `deploy` line and servers (Dotfiles: Linear, Supermemory, Appllama, Mobbin, Awwwards and Playwright into Claude Code and Codex, which its AI profiles pick from) |
+| `ai-mcp-servers.conf` | the line kinds and a commented example; no `deploy` line, no server | its `deploy` line and servers |
 | `greeting.conf` | the clear and fastfetch settings, onefetch off with no arguments, separator or colors (WinuX's base), no `image-logo` (every machine type shows the text logo of its fastfetch config) | its `@TYPE image-logo` lines; `onefetch on` with its arguments, separator and colors |
 | `spinners.conf` | the 19 styles of WinuX's base verbatim, plus Bounce | styles it changes |
-| `shell.conf` | the line kinds and a commented example, no setting: zsh keeps its own keys and history options | its line-editing values (Dotfiles: WinuX's effective PSReadLine block - `history-size 32767`, `edit-mode windows`, prefix search on the arrows, no duplicates, incremental saving, case-insensitive Tab, the prediction list in its own colours) |
+| `shell.conf` | the line kinds and a commented example, no setting: zsh keeps its own keys and history options | its line-editing values |
 | `apps.conf`, `zones.conf`, `window.conf`, `list-functions.conf`, `backups.conf`, `logging.conf`, `dotnet.conf`, `translate.conf`, `transcript.conf`, `external-tools.conf`, `vscode-profiles.conf` | sensible defaults | what it changes |
 
 Writers (Add-Workspace, Add-Project, Add-BrowserGroup and the
@@ -264,7 +264,7 @@ a substring, `*x*` a wildcard, anything else a regex, case-insensitive; a leadin
 accepted, and a value POSIX regex rejects, such as `Notepad++`, is matched as plain text). An app
 pattern always matches its exact name, regex characters included. `monitor Secondary` switches following
 lines to another monitor; only Primary is placed yet (secondary monitors are deferred until a Mac runs
-with two or more displays - see Backlog/MacOS/deferred_SecondMonitor.md).
+with two or more displays).
 
 Several windows of one app: each entry claims one window, a window is never handed to two
 entries, and an entry without a TITLE takes only windows no titled entry of the same app asks
@@ -515,8 +515,7 @@ restarted once at the end, `note` prints a reminder. TYPE is `-bool` (or `-boole
 `-integer`), `-float`, `-string`, `-date`, `-data`, `-array`, `-array-add`, `-dict` or `-dict-add`;
 a `-string` value may contain spaces and expands `~`; `-array` and `-dict` values split on spaces; a key with spaces goes in double quotes
 (`defaults com.apple.print.PrintingPrefs "Quit When Finished" -bool true`). An empty `[Dock]` in `system-defaults.local.conf`
-turns the group off on that machine. The keys and what each needs to take effect are listed in
-`Backlog/MacOS/Research/MacOSDefaultsInventory.md`.
+turns the group off on that machine.
 
 ### power.conf
 

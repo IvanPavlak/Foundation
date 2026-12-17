@@ -2,7 +2,7 @@
 
 - **Status:** Accepted, 2026-09-27
 - **Scope:** the Unix half (macOS), workspace window placement
-- **Supersedes:** the "Tiling" standing decision of `Backlog/MacOS/Map.md` (hybrid: declarative `on-window-detected` rules plus a thin imperative pass)
+- **Supersedes:** the "Tiling" standing decision of the original port plan (hybrid: declarative `on-window-detected` rules plus a thin imperative pass)
 
 ## Context
 
@@ -15,14 +15,14 @@ September 2026 chose a hybrid: rules place the windows, a small scripted pass do
 Building the port showed two things the charting could not see:
 
 - A rule says "app X always goes to workspace N". The WinuX workspaces put the same app on different
-  desktops: Claude is desktop 3 in the Dotfiles workspace and desktop 1 in the AI workspace, VS Code
+  desktops: an AI app is desktop 3 in one workspace and desktop 1 in another, VS Code
   and the terminal move between desktops per workspace too. One static rule set places each app in
   exactly one of those, wrongly for every other workspace. Generating a rule file per workspace and
   reloading AeroSpace in the middle of every `w` would make placement depend on a config reload
   racing the apps that are starting.
 - The rule-like behaviour - moving each window to its desktop the moment it appears - was built
   behind a setting (`layout-early-move`) and measured with `Measure-WorkspaceOpen` in a full-factorial
-  run on the Dotfiles workspace (every run placed every window): it gained nothing (10.6 s with it,
+  run on a workspace of several apps (every run placed every window): it gained nothing (10.6 s with it,
   10.4 s without, at the 1000 ms title wait; 10.1 s either way at 500 ms). The measured win was the
   title-stability wait (`layout-stable-ms` 500 instead of 1000, about 0.5 s per open).
 

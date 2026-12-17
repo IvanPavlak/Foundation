@@ -9,8 +9,9 @@ Manifest: [`Unix/modules/Git/module.conf`](https://github.com/IvanPavlak/Foundat
 
 `git-obsidian` (a POSIX helper of this module, the Git-Obsidian of Windows) commits and pushes the
 **vault** repository - the notes. The vault's `.obsidian` settings are not in it: `.obsidian` is a
-symlink into `Dotfiles/Obsidian/.obsidian` (the `settings` line of `obsidian.conf`, linked by
-Bootstrap's ObsidianSettings step), so settings changes are committed with Dotfiles.
+symlink into the settings folder the `settings` line of `obsidian.conf` names (linked by
+Bootstrap's ObsidianSettings step), so settings changes are committed with the repository that holds
+that folder.
 It runs in its own process, so the shell always stays in the folder it was called from: there is
 no `end-location` setting like the Windows `Obsidian.GitEndLocation`. A vault that is not set,
 missing or not a git repository stops it before any git command; `git-obsidian --help` (or `-h`)

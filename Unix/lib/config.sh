@@ -7,7 +7,7 @@
 #
 # A file NAME.conf may be accompanied by NAME.local.conf: its sections REPLACE same-named
 # sections of the base file and add new ones - the Configuration.local.psd1 idea, per file. A
-# generic repository keeps the overlays out of git; a personal fork (Dotfiles) commits them.
+# generic repository keeps the overlays out of git; a personal fork may commit them.
 #
 # A data line of any file may start with @TYPE (or @TYPE,TYPE): it then applies only on those
 # machine types (config/machines.conf) and the token is dropped; every reader below applies the
