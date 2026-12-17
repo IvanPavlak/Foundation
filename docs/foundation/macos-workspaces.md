@@ -89,9 +89,8 @@ fresh terminal would add nothing a plain rerun does not. Rerun the workspace ins
 ## The PowerShell port (removed)
 
 The first macOS port (`Unix/PowerShell`, driven through one-shot `pwsh` calls) was replaced by
-the bash commands and removed on 2026-09-26; the Unix half needs no PowerShell. Its design
-record and hard-won gotchas (`Backlog/MacOS/0_MacOS Port of the Workspace Orchestration.md`) and the
-code stay in git history.
+the bash commands and removed on 2026-09-26; the Unix half needs no PowerShell. Its code
+stays in git history.
 
 ## Troubleshooting
 

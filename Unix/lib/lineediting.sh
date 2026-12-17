@@ -179,8 +179,8 @@ lineediting_widget() {
 
 # The keys PSReadLine's Windows edit mode binds by itself, as `KEY FUNCTION` lines: the layer
 # `edit-mode windows` puts under the key lines. The navigation keys and Tab cycling; the rest of
-# the mode is documented, not ported (Backlog/MacOS/51_LineEditingParity.md, Scope after the
-# capture). The rc also turns off AUTO_LIST and LIST_BEEP in this mode, so Tab shows no list.
+# the mode is not ported (the changelog lists what). The rc also turns off AUTO_LIST and
+# LIST_BEEP in this mode, so Tab shows no list.
 lineediting_windows_keys() {
 	printf '%s\n' \
 		'Tab TabCompleteNext' \

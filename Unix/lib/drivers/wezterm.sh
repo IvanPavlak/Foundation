@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # WezTerm driver - the orchestrated terminal (Windows Terminal's role). The ONLY file that
-# invokes `wezterm`. Research: Backlog/MacOS/Research/WezTermCli.md.
+# invokes `wezterm`.
 #
 #   wt new-tab --title T --suppressApplicationTitle   ->  spawn, then set-tab-title (sticky via
 #                                                          the format-tab-title handler in

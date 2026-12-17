@@ -47,7 +47,7 @@ Manifest: [`Unix/modules/Helper/module.conf`](https://github.com/IvanPavlak/Foun
 
 ## [Get-RepositoryPath](https://github.com/IvanPavlak/Foundation/blob/master/Unix/modules/Helper/bin/Get-RepositoryPath)
 
-- **Description:** Prints the repository root, or its Unix, modules (`Unix/modules`, the Windows `Modules`), Windows, config or docs folder, found by the anchor file `Unix/lib/foundation.sh`: walking up from this executable, or with `--start-path DIR` (the Windows `-StartPath`) from any folder of another clone or worktree, where config is that root's `Unix/config`. The Windows part exists only in a clone that holds both halves (Dotfiles); in one without a `Windows` folder, as Foundation's, it fails with `No Windows half in this clone` instead of printing a folder that is not there.
+- **Description:** Prints the repository root, or its Unix, modules (`Unix/modules`, the Windows `Modules`), Windows, config or docs folder, found by the anchor file `Unix/lib/foundation.sh`: walking up from this executable, or with `--start-path DIR` (the Windows `-StartPath`) from any folder of another clone or worktree, where config is that root's `Unix/config`. The Windows part exists only in a clone that holds both halves (a fork of WinuX and Foundation); in one without a `Windows` folder, as Foundation's, it fails with `No Windows half in this clone` instead of printing a folder that is not there.
 - **Usage:** `Get-RepositoryPath [unix|modules|windows|config|docs] [--start-path DIR]`
 
 ## [Get-VideoTranscript](https://github.com/IvanPavlak/Foundation/blob/master/Unix/modules/Helper/bin/Get-VideoTranscript)

@@ -158,8 +158,7 @@ _foundation_stage_done() {
 #   Import-Module Terminal-Icons       ->  eza --icons, when installed
 #
 # Nothing here is enforced: every behaviour comes from a shell.conf line (the base ships none),
-# and without one zsh keeps its own default (Backlog/MacOS/51_LineEditingParity.md lists what is
-# ported and what is not). The completion system is started plainly; only completion-ignore-case
+# and without one zsh keeps its own default. The completion system is started plainly; only completion-ignore-case
 # adds a style.
 #
 # The PowerShell original wraps its PSReadLine calls in try/catch because "a
@@ -351,7 +350,7 @@ _foundation_stage_done
 
 # lazygit and lazydocker default to ~/Library/Application Support on macOS; with
 # XDG_CONFIG_HOME they read ~/.config like every other tool here (no-op for the
-# XDG-aware ones). See Backlog/MacOS/Research/StowAndConfigPaths.md.
+# XDG-aware ones).
 export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 
 # ---------------------------------------------------------------------------
@@ -395,8 +394,8 @@ unset _foundation_prompt_theme
 # ---------------------------------------------------------------------------
 # Optional zsh plugins. Sourced only when present, so a machine without them still starts
 # cleanly. Homebrew and the usual Linux package paths are both probed. The prediction plugins
-# (zsh-autosuggestions, zsh-autocomplete) are not loaded while Backlog/MacOS/51_LineEditingParity.md
-# is open.
+# (zsh-autosuggestions, zsh-autocomplete) are not loaded: the prediction list of shell.conf takes
+# their place.
 #
 # Order is load-bearing: zsh-syntax-highlighting wraps the ZLE widgets and must be
 # sourced after everything else that defines or rebinds them.

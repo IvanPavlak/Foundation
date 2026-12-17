@@ -28,7 +28,7 @@ Applies the macOS settings of `system-defaults.conf`, one group per section in f
     - Default: every base group, in file order.
     - More detail: [`system-defaults.conf`](../../configuration.md#system-defaultsconf)
 2. Which preferences should a group write?
-    - Options: `defaults`, `currenthost` and `delete` lines (`defaults com.apple.dock tilesize -int 40`); the keys and what each needs to take effect are in `Backlog/MacOS/Research/MacOSDefaultsInventory.md`.
+    - Options: `defaults`, `currenthost` and `delete` lines (`defaults com.apple.dock tilesize -int 40`).
     - Default: the base group's lines.
     - More detail: [`system-defaults.conf`](../../configuration.md#system-defaultsconf)
 3. Should a setting differ per machine type?
