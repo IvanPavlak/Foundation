@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-17
+
 ### Added
 
 - **A command that needs an external tool now offers to install it: `foundation_require_tool` and the new `Unix/config/external-tools.conf`, the Foundation half of the WinuX `Confirm-ExternalTool`.** A tool only one command needs no longer has to be in a Brewfile. The command calls `foundation_require_tool NAME...` (`Unix/lib/foundation.sh`) and, when a tool is missing, one Yes/No question (Enter means No) offers the install; on Yes it is installed with Homebrew and the command carries on. On No, with `mode never`, without a terminal or without brew nothing is installed and the command stops with the brew command, as before. The catalog is the `tool NAME brew FORMULA` and `tool NAME cask CASK` lines of `external-tools.conf` (overlay `external-tools.local.conf`), with an optional `hint NAME TEXT` line that replaces the brew command in the message; a tool without a `tool` line is reported, never offered. Several missing tools get one question, and none is installed unless all can be. The question and brew's output go to standard error, so a command that prints data to a pipe stays clean. A tool installed this way is the latest version, is not pinned and is added to no Brewfile. The base catalog lists every external tool a command of Foundation calls (23 `tool` lines from `aerospace` to `yt-dlp`, and `hint` lines for `dotnet-ef`, `npm` and `python3`), so each can be offered on demand while the base Brewfile installs only a few; `Get-VideoTranscript` is the first command to use it: `transcript URL` on a Mac without `yt-dlp` asks, installs and writes the transcript. Covered by `Unix/tests/tools.bats`, `Get-VideoTranscript.bats` and `vanilla.bats`; documented on Configuration (the Files tables and its section), the Get-VideoTranscript guide and two troubleshooting entries.
@@ -147,7 +149,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Tests and CI.** One bats suite per command, the library suites, the docs and guide gates, shellcheck and shfmt, run by `Run-Tests` and by the `Unix Tests` check on macOS.
 - **Documentation.** The docsify site under `docs/unix/`: the getting-started overview, a man-style page per module, a configuration guide per command, configuration, bootstrap, workspaces, AI, software, backups, troubleshooting, the fork model and the roadmap.
 
-[Unreleased]: https://github.com/IvanPavlak/Foundation/compare/foundation/v0.3.0...HEAD
+[Unreleased]: https://github.com/IvanPavlak/Foundation/compare/foundation/v0.4.0...HEAD
+[0.4.0]: https://github.com/IvanPavlak/Foundation/compare/foundation/v0.3.0...foundation/v0.4.0
 [0.3.0]: https://github.com/IvanPavlak/Foundation/compare/foundation/v0.2.1...foundation/v0.3.0
 [0.2.1]: https://github.com/IvanPavlak/Foundation/compare/foundation/v0.2.0...foundation/v0.2.1
 [0.2.0]: https://github.com/IvanPavlak/Foundation/compare/foundation/v0.1.0...foundation/v0.2.0
