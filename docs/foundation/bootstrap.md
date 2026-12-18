@@ -57,7 +57,7 @@ In execution order. **Default** is the built-in state before any configuration; 
 | NpmConfig | off | interactive | Configure-NpmConfig: the GitHub token of the `npm.conf` registries into `~/.npmrc` | NpmConfig |
 | DockerDesktop | off | | Configure-DockerDesktop: where Docker Desktop installs its tools, the `cli-install` line of `docker.conf` (system mode keeps it from writing into the shell profiles) | - |
 | UpgradeAll | off | | Upgrade-All (Homebrew and the App Store; `mas upgrade` asks for the password when an App Store app is outdated) | UpgradeAll |
-| PersonalSteps | on | | the `[PersonalSteps]` lines of `bootstrap.conf`, a fork's own commands, in order; the base ships none | PersonalSteps |
+| PersonalSteps | on | | the `[PersonalSteps]` lines of `bootstrap.conf`, a fork's own commands or scripts, in order (`admin` lines with sudo, which alone make the step ask for the password); the base ships none | PersonalSteps |
 | AeroSpace | on | | starts AeroSpace and checks its config | - |
 | Logout | off | interactive | asks to log out so keyboard and trackpad settings apply; when off, prints a reminder | Restart-Machine |
 

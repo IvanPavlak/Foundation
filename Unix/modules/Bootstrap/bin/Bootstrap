@@ -80,7 +80,8 @@
 #                      cli-install line of docker.conf (off)
 #   UpgradeAll         Upgrade-All (off)
 #   PersonalSteps      the [PersonalSteps] lines of bootstrap.conf, a fork's own commands (empty
-#                      in the base, so nothing to do)
+#                      in the base, so nothing to do); asks for the password only when an
+#                      `admin` line applies to this machine type
 #   AeroSpace          start AeroSpace and check its config
 #   Logout             ask to log out so keyboard and trackpad settings apply (off, interactive;
 #                      when off, a reminder is printed)
@@ -611,33 +612,114 @@ step_rosetta() {
 }
 
 # PersonalSteps (Invoke-PersonalSteps): the [PersonalSteps] lines for this machine type, in order.
-# Each is COMMAND [ARG...], split into words and run as it is (no shell: no quoting, pipes or &&);
-# COMMAND is a Foundation command or any command on PATH. An unknown command is skipped with a warning,
-# a failing line does not stop the others but fails the step, and with no line that applies the
-# step says so.
-step_personal() {
-	local line words failed=0 any=0
+# Each is [admin] COMMAND [ARG...], split into words and run as it is (no shell: no quoting, pipes or
+# &&). A word holding $NAME, or starting with ~, is expanded ($DEV is the dev root). COMMAND is an
+# absolute path, run in its own folder, or a Foundation command or any command on PATH, run in the
+# current folder. A leading `admin` runs the line with sudo, under the run's one password prompt
+# (personal_has_admin_line makes resolve_states ask for it); without the password the line is
+# skipped and reported like a root step. Refused, failing the step without stopping the other lines:
+# a line that starts with sudo itself, an admin line naming a Foundation command (root's PATH does
+# not have it), a relative path, a path that is no executable file, a non-zero exit. An unknown
+# bare command is skipped with a warning. With no line that applies the step says so. The section is
+# read on its own descriptor, closed for each command, so a command reading its input gets the
+# terminal and cannot take the remaining lines.
+personal_has_admin_line() {
+	local line
 	while IFS= read -r line; do
+		case $line in admin | 'admin '* | admin$'\t'*) return 0 ;; esac
+	done < <(section PersonalSteps)
+	return 1
+}
+
+# Runs one personal line in a subshell: into DIR when it is not empty, then the words, with sudo when
+# ADMIN is 1. Usage: personal_run DIR ADMIN WORD...
+personal_run() {
+	local dir=$1 admin=$2
+	shift 2
+	if [ -n "$dir" ]; then cd "$dir" || return 1; fi
+	if [ "$admin" -eq 1 ]; then
+		sudo "$@"
+	elif foundation_has_command "$1"; then
+		command_run "$@"
+	else
+		"$@"
+	fi
+}
+
+step_personal() {
+	local line words failed=0 any=0 admin dir fd i suffix
+	exec {fd}< <(section PersonalSteps)
+	while IFS= read -r -u "$fd" line; do
 		read -r -a words <<<"$line"
 		[ ${#words[@]} -gt 0 ] || continue
 		any=1
-		if ! foundation_has_command "${words[0]}" && ! command -v "${words[0]}" >/dev/null 2>&1; then
-			log_warning "Personal step [${words[0]}] not found - skipping"
+		admin=0
+		if [ "${words[0]}" = admin ]; then
+			admin=1
+			words=("${words[@]:1}")
+			if [ ${#words[@]} -eq 0 ]; then
+				log_error "Personal step [admin] names no command"
+				failed=1
+				continue
+			fi
+		fi
+		if [ "${words[0]}" = sudo ]; then
+			log_error "Personal step [${words[*]}] not run - start the line with admin instead of sudo"
+			failed=1
 			continue
 		fi
+		for i in "${!words[@]}"; do
+			case ${words[$i]} in *'$'* | \~ | \~/*) words[i]=$(foundation_expand_path "${words[$i]}") ;; esac
+		done
+		dir=''
+		case ${words[0]} in
+			/*)
+				if [ ! -f "${words[0]}" ] || [ ! -x "${words[0]}" ]; then
+					log_error "Personal step [${words[0]}] not run - no executable file there"
+					failed=1
+					continue
+				fi
+				dir=$(dirname "${words[0]}")
+				;;
+			*/*)
+				log_error "Personal step [${words[0]}] not run - a path must be absolute (\$DEV/... or ~/...)"
+				failed=1
+				continue
+				;;
+			*)
+				if foundation_has_command "${words[0]}"; then
+					if [ "$admin" -eq 1 ]; then
+						log_error "Personal step [${words[*]}] not run - an admin line runs outside Foundation: give a path or a command on root's PATH"
+						failed=1
+						continue
+					fi
+				elif ! command -v "${words[0]}" >/dev/null 2>&1; then
+					log_warning "Personal step [${words[0]}] not found - skipping"
+					continue
+				fi
+				;;
+		esac
+		suffix=''
+		[ "$admin" -eq 0 ] || suffix=' (as administrator)'
 		if [ "$dry" -eq 1 ]; then
-			printf '  would run: %s\n' "${words[*]}"
+			printf '  would run: %s%s\n' "${words[*]}" "$suffix"
 			continue
 		fi
-		log_step "Personal step => ${words[*]}"
-		if foundation_has_command "${words[0]}"; then
-			command_run "${words[@]}" && continue
-		else
-			"${words[@]}" && continue
+		if [ "$admin" -eq 1 ] && [ "$sudo_ok" -eq 0 ]; then
+			log_warning "Personal step [${words[*]}] needs administrator rights - skipped"
+			skipped+=("PersonalSteps(${words[0]##*/})")
+			continue
 		fi
+		if [ "$admin" -eq 1 ]; then
+			log_warning "Personal step => ${words[*]}$suffix"
+		else
+			log_step "Personal step => ${words[*]}"
+		fi
+		(personal_run "$dir" "$admin" "${words[@]}") {fd}<&- && continue
 		log_error "Personal step [${words[*]}] failed"
 		failed=1
-	done < <(section PersonalSteps)
+	done
+	exec {fd}<&-
 	[ "$any" -eq 1 ] || log_warning "No personal steps configured for this [$(foundation_machine_type)] machine!"
 	return "$failed"
 }
@@ -770,6 +852,8 @@ resolve_states() {
 		if wanted "$name" "$default" "$attrs"; then
 			states[i]=on
 			case ",$attrs," in *,sudo,* | *,sudo-optional,*) needs_sudo=1 ;; esac
+			# PersonalSteps needs root only for its admin lines that apply to this machine type.
+			[ "$name" != PersonalSteps ] || ! personal_has_admin_line || needs_sudo=1
 		else
 			states[i]=off
 		fi

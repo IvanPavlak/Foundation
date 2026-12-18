@@ -219,6 +219,44 @@ setup() {
 	[ -z "$(calls cmd)" ]
 }
 
+# A script for a PersonalSteps line: it records the folder it ran in and its arguments in
+# $BATS_TEST_TMPDIR/NAME.out and exits with CODE (default 0). Usage: personal_script PATH [CODE]
+personal_script() {
+	mkdir -p "$(dirname "$1")"
+	printf '#!/bin/sh\npwd >"%s/%s.out"\necho "$*" >>"%s/%s.out"\nexit %s\n' \
+		"$BATS_TEST_TMPDIR" "$(basename "$1")" "$BATS_TEST_TMPDIR" "$(basename "$1")" "${2:-0}" >"$1"
+	chmod +x "$1"
+}
+
+@test "PersonalSteps expands \$NAME and ~ words, runs a path in its own folder and refuses relative paths, missing files and sudo" {
+	export MY_ROOT=$BATS_TEST_TMPDIR/dev
+	personal_script "$MY_ROOT/MyRepo/install.sh"
+	personal_script "$HOME/MyRepo/other.sh" 4
+	conf "[PersonalSteps]" '$MY_ROOT/MyRepo/install.sh deploy ~/out' "~/MyRepo/other.sh" "MyRepo/install.sh" '$MY_ROOT/MyRepo/missing.sh' "sudo my-tool"
+	run "${BASH:-bash}" "$cmd" --only PersonalSteps
+	[ "$status" -ne 0 ]
+	[ "$(sed -n 1p "$BATS_TEST_TMPDIR/install.sh.out")" = "$MY_ROOT/MyRepo" ]
+	[ "$(sed -n 2p "$BATS_TEST_TMPDIR/install.sh.out")" = "deploy $HOME/out" ]
+	[ "$(sed -n 1p "$BATS_TEST_TMPDIR/other.sh.out")" = "$HOME/MyRepo" ]
+	[[ $output == *"Personal step [$HOME/MyRepo/other.sh] failed"* ]]
+	[[ $output == *"Personal step [MyRepo/install.sh] not run - a path must be absolute"* ]]
+	[[ $output == *"Personal step [$MY_ROOT/MyRepo/missing.sh] not run - no executable file there"* ]]
+	[[ $output == *"Personal step [sudo my-tool] not run - start the line with admin instead of sudo"* ]]
+	[ -z "$(calls sudo)" ]
+}
+
+@test "PersonalSteps keeps the section away from a command that reads its input" {
+	export MY_ROOT=$BATS_TEST_TMPDIR/dev
+	mkdir -p "$MY_ROOT"
+	printf '#!/bin/sh\ncat >/dev/null\n' >"$MY_ROOT/reader.sh"
+	chmod +x "$MY_ROOT/reader.sh"
+	personal_script "$MY_ROOT/after.sh"
+	conf "[PersonalSteps]" '$MY_ROOT/reader.sh' '$MY_ROOT/after.sh'
+	run "${BASH:-bash}" "$cmd" --only PersonalSteps </dev/null
+	[ "$status" -eq 0 ]
+	[ -f "$BATS_TEST_TMPDIR/after.sh.out" ]
+}
+
 @test "AiProfileInit is off by default: with an AI profile active the run warns and names Initialize-AiProfile; --only stays quiet" {
 	printf 'default Personal\n[Personal]\n' >"$FOUNDATION_CONFIG_DIR/ai-profiles.conf"
 	all_off >"$FOUNDATION_CONFIG_DIR/bootstrap.conf"
