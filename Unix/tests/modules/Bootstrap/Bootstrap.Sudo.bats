@@ -38,6 +38,50 @@ setup() {
 	[[ $output == *"Skipped without administrator rights: Power"* ]]
 }
 
+@test "PersonalSteps asks for the password only for an admin line of this machine type and runs it with sudo" {
+	export MY_ROOT=$BATS_TEST_TMPDIR/dev
+	mkdir -p "$MY_ROOT"
+	printf '#!/bin/sh\npwd >"%s/admin.out"\n' "$BATS_TEST_TMPDIR" >"$MY_ROOT/install.sh"
+	chmod +x "$MY_ROOT/install.sh"
+	stub_tool my-tool
+	conf "[PersonalSteps]" "my-tool plain" '@Work admin $MY_ROOT/install.sh managed'
+	FOUNDATION_MACHINE_TYPE=Other run "${BASH:-bash}" "$cmd" --only PersonalSteps
+	[ "$status" -eq 0 ]
+	[ -z "$(calls sudo)" ]
+	calls 'my-tool plain' | grep -q .
+	: >"$BATS_TEST_TMPDIR/tool.log"
+	FOUNDATION_MACHINE_TYPE=Work run "${BASH:-bash}" "$cmd" --only PersonalSteps
+	[ "$status" -eq 0 ]
+	[ "$(calls 'sudo -v' | wc -l | tr -d ' ')" -eq 1 ]
+	calls "sudo $MY_ROOT/install.sh managed" | grep -q .
+	[ "$(cat "$BATS_TEST_TMPDIR/admin.out")" = "$MY_ROOT" ]
+	[[ $output == *"(as administrator)"* ]]
+}
+
+@test "PersonalSteps: a refused password skips the admin lines and fails the run; dry run and Foundation commands" {
+	export MY_ROOT=$BATS_TEST_TMPDIR/dev
+	mkdir -p "$MY_ROOT"
+	printf '#!/bin/sh\nexit 0\n' >"$MY_ROOT/install.sh"
+	chmod +x "$MY_ROOT/install.sh"
+	stub_tool my-tool
+	conf "[PersonalSteps]" '@Work admin $MY_ROOT/install.sh managed' "my-tool plain"
+	SUDO_REFUSE=1 FOUNDATION_MACHINE_TYPE=Work run "${BASH:-bash}" "$cmd" --only PersonalSteps
+	[ "$status" -ne 0 ]
+	[ -z "$(calls "sudo $MY_ROOT/install.sh")" ]
+	calls 'my-tool plain' | grep -q .
+	[[ $output == *"Skipped without administrator rights: PersonalSteps(install.sh)"* ]]
+	: >"$BATS_TEST_TMPDIR/tool.log"
+	FOUNDATION_MACHINE_TYPE=Work run "${BASH:-bash}" "$cmd" --only PersonalSteps --dry-run
+	[ "$status" -eq 0 ]
+	[ -z "$(calls sudo)" ]
+	[[ $output == *"would run: $MY_ROOT/install.sh managed (as administrator)"* ]]
+	conf "[PersonalSteps]" "admin Set-DockPins"
+	FOUNDATION_MACHINE_TYPE=Work run "${BASH:-bash}" "$cmd" --only PersonalSteps
+	[ "$status" -ne 0 ]
+	[[ $output == *"Personal step [Set-DockPins] not run - an admin line runs outside Foundation"* ]]
+	[ -z "$(calls 'cmd Set-DockPins')" ]
+}
+
 @test "--dry-run never asks for the password and passes each command its own dry run" {
 	{
 		all_off

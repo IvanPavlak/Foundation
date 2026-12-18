@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **`[PersonalSteps]` lines of `bootstrap.conf` can run a script by path and with administrator rights: `$DEV/MyRepo/install.sh deploy` and `@Work admin $DEV/MyRepo/install.sh admin-setup`.** A fork can now have Bootstrap call another repository's installer on each machine type, the Unix half of the WinuX `PersonalSteps` `Command` entries. A word holding `$NAME` or starting with `~` is expanded (`$DEV` is the dev root); an absolute path runs in its own folder, a bare command in the current one. A leading `admin` runs the line with sudo under the run's one password prompt, which the PersonalSteps step now asks for only when such a line applies to this machine type; refused, the line is skipped and reported with the root steps and the run ends with status 1. `--dry-run` marks those lines `(as administrator)`. Covered by `Bootstrap.bats` and `Bootstrap.Sudo.bats`; documented in the `bootstrap.conf` header, Configuration, the Bootstrap guide, Bootstrap a Mac and the Bootstrap module reference.
+
+### Changed
+
+- **The PersonalSteps step refuses a relative path, a path that is no executable file, a line that starts with `sudo` (use `admin`) and an `admin` line naming a Foundation command (root's PATH does not have it).** Each fails the step without stopping the other lines, like a failing command. The section is now read on its own descriptor, closed for each command, so a command that reads its input gets the terminal instead of the remaining lines.
+
 ## [0.4.0] - 2026-12-17
 
 ### Added

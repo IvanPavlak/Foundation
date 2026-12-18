@@ -637,6 +637,8 @@ defaults /Library/Preferences/com.apple.SoftwareUpdate AutomaticDownload -bool t
 [PersonalSteps]
 Set-DockPins
 @Work Install-DotnetEf
+$DEV/MyRepo/install.sh deploy
+@Work admin $DEV/MyRepo/install.sh admin-setup
 ```
 
 `step NAME on|off` lines go before the first section and override a step's built-in default;
@@ -649,10 +651,18 @@ entry to `brew trust`) and optional `brewfile PATH` lines (default `Unix/Brewfil
 `Unix/Brewfile.local`). `[Spotlight]` holds `index VOLUME on|off`, `[Firewall]` the
 `socketfilterfw` switches `globalstate`, `stealthmode`, `allowsigned`, `allowsignedapp`, and
 `[SoftwareUpdate]` `defaults DOMAIN KEY TYPE VALUE` lines written with sudo. `[PersonalSteps]`
-holds a fork's own steps (`BootstrapConfig.PersonalSteps`), one `COMMAND [ARG...]` per line, run
-in order by the PersonalSteps step: a Foundation command or any command on PATH, split into words with
-no shell (no quoting, pipes or `&&`); an unknown command is skipped with a warning and a failing
-line fails the step without stopping the others. A section of
+holds a fork's own steps (`BootstrapConfig.PersonalSteps`), one `[admin] COMMAND [ARG...]` per
+line, run in order by the PersonalSteps step: an absolute path, run in its own folder
+(`$DEV/MyRepo/install.sh`, `~/...`), or a Foundation command or any command on PATH, run in the
+current folder, split into words with no shell (no quoting, pipes or `&&`). A word holding `$NAME`
+or starting with `~` is expanded (`$DEV` is the dev root). A leading `admin` runs the line with
+sudo: the run then asks for the password once, and without it the line is skipped and reported
+like a root step (the Windows `Elevation = "Administrator"`); an admin line takes a path or a
+command on root's PATH, not a Foundation command, and a line that starts with `sudo` itself is
+refused. An unknown bare command is skipped with a warning; a relative path, a path that is no
+executable file and a failing line fail the step without stopping the others. Every line reruns
+on every Bootstrap, so keep each safe to rerun; a recurring run is a `startup.conf` task. A script
+in another repository needs the RepositoryUpdate step on, or that clone already in place. A section of
 `bootstrap.local.conf` replaces the same section here.
 
 ### shell.conf
