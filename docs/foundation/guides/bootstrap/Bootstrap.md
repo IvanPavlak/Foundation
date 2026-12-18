@@ -57,9 +57,8 @@ from the sections of `bootstrap.conf`.
     - Default: automatic checks and automatic downloads on.
     - More detail: [`bootstrap.conf`](../../configuration.md#bootstrapconf)
 7. Does your fork have steps of its own?
-    - Options: one `[admin] COMMAND [ARG...]` line per step in `[PersonalSteps]`: an absolute path, run in its own folder (`$DEV/MyRepo/install.sh deploy`), a Foundation command or any command on PATH, split into words with no shell (no quoting, pipes or `&&`); `$NAME` and `~` words are expanded; `admin` runs the line with sudo under the run's one password prompt (for an installer's machine-wide subcommand, as its own line); `@TYPE` limits a line to a machine type.
+    - Options: one `[admin] COMMAND [ARG...]` line per step in `[PersonalSteps]`: an absolute path, run in its own folder (`$DEV/MyRepo/install.sh deploy`), a Foundation command or any command on PATH, split into words with no shell (no quoting, pipes or `&&`); `$NAME` and `~` words are expanded; `admin` runs the line with sudo under the run's one password prompt (for an installer's machine-wide subcommand, as its own line); `@TYPE` limits a line to a machine type. Every line reruns on every Bootstrap, so keep each safe to rerun; for a recurring run, add a `startup.conf` task instead. A script in another repository needs the RepositoryUpdate step on (or the clone already there).
     - Default: none; the PersonalSteps step warns that nothing is configured.
-    - Notes: every line reruns on every Bootstrap, so keep each safe to rerun; for a recurring run, add a `startup.conf` task instead. A script in another repository needs the RepositoryUpdate step on (or the clone already there).
     - More detail: [`bootstrap.conf`](../../configuration.md#bootstrapconf)
 8. Which git identity should the GitIdentity step restore, and which machine type is this Mac?
     - Options: `name` and `email` in `git.local.conf`, a `host` line in `machines.local.conf`; Initialize-Configuration, the first step of `Bootstrap --with-initial-setup`, asks for them and writes them.

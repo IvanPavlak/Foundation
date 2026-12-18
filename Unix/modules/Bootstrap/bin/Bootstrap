@@ -669,7 +669,7 @@ step_personal() {
 			continue
 		fi
 		for i in "${!words[@]}"; do
-			case ${words[$i]} in *'$'* | '~' | '~/'*) words[i]=$(foundation_expand_path "${words[$i]}") ;; esac
+			case ${words[$i]} in *'$'* | \~ | \~/*) words[i]=$(foundation_expand_path "${words[$i]}") ;; esac
 		done
 		dir=''
 		case ${words[0]} in
