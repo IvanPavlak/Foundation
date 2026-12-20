@@ -508,6 +508,7 @@ startup_wait_result() {
 				[ -z "$stamp" ] || date '+%Y-%m-%dT%H:%M:%S%z' >"$stamp" 2>/dev/null || true
 				return 0
 			fi
+			gone=0
 		fi
 		if [ "$timeout" -gt 0 ] && [ $(($(startup_now) - started)) -ge "$timeout" ]; then
 			return 0
