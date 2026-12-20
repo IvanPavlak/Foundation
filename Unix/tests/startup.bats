@@ -357,6 +357,16 @@ errors_of() {
 	[ -e "$logs/.startup-task-Task.stamp" ]
 }
 
+@test "waiting for a result: a task that reports and exits between two looks is its final record, not Ended" {
+	file=$logs/.startup-task-Task.result
+	printf 'Running\t%s\tthe start time\t\n' "$$" >"$file"
+	# The liveness check finds the process gone, and by then its final record has landed.
+	startup_process_start() { printf 'Succeeded\t%s\t\t\n' "$$" >"$file"; }
+	startup_wait_result "$file" 5 "$logs/.startup-task-Task.stamp"
+	[ "$ST_STATUS" = Succeeded ]
+	[ ! -e "$logs/.startup-task-Task.stamp" ]
+}
+
 @test "waiting for a result: a live Running task or no record times out, and nothing is stamped" {
 	file=$logs/.startup-task-Task.result
 	printf 'Running\t%s\t%s\t\n' "$$" "$(startup_process_start $$)" >"$file"

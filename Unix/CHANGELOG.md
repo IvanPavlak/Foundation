@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - **The Rosetta step of Bootstrap now asks for the licence itself and installs Rosetta 2.** It left the question to `softwareupdate`, whose prompt failed at once in a real run, before it could be answered, so the step never installed anything. Bootstrap now asks `Agree to Apple's software licence for Rosetta 2? [y/N]` on the terminal and runs `softwareupdate --install-rosetta --agree-to-license` only on yes; declined or without a terminal it installs nothing and fails with a warning. `--dry-run` names the question and the install, and `--list` marks the step `interactive`. Covered by `Bootstrap.bats`; documented in Bootstrap a Mac and the Bootstrap module reference.
+- **A hidden or tab startup task that finishes quickly is no longer reported as Ended in place of its result.** The starter checked whether the task's process was still alive and, when the task had just written its final record and exited, took it for a shell that closed without reporting. It now reads the result file once more before it calls a task Ended, so `Invoke-StartupTask Hidden --window hidden` with a fast command prints Succeeded (or Failed). Covered by `Unix/tests/startup.bats`.
 
 ## [0.4.0] - 2026-12-17
 
