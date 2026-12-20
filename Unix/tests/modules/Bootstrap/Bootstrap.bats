@@ -97,14 +97,45 @@ setup() {
 	[ "$(grep -E '^(cmd Initialize-Configuration|sudo -v|cmd Set-PowerSettings)' "$BATS_TEST_TMPDIR/tool.log")" = $'cmd Initialize-Configuration \nsudo -v\ncmd Set-PowerSettings ' ]
 }
 
-@test "Rosetta installs without agreeing to the licence; Logout off prints the reminder" {
+@test "Rosetta asks on the terminal and agrees to the licence only on yes; Logout off prints the reminder" {
 	{
 		all_off
 		echo "step Rosetta on"
 	} >"$FOUNDATION_CONFIG_DIR/bootstrap.conf"
-	run "${BASH:-bash}" "$cmd"
-	[ "$(calls 'sudo softwareupdate')" = "sudo softwareupdate --install-rosetta" ]
+	printf 'y\n' >"$BATS_TEST_TMPDIR/answers"
+	FOUNDATION_TTY=$BATS_TEST_TMPDIR/answers run "${BASH:-bash}" "$cmd"
+	[ "$status" -eq 0 ]
+	[[ $output == *"Agree to Apple's software licence for Rosetta 2"* ]]
+	[ "$(calls 'sudo softwareupdate')" = "sudo softwareupdate --install-rosetta --agree-to-license" ]
 	[[ $output == *"Log out and back in so keyboard and trackpad settings apply"* ]]
+}
+
+@test "Rosetta installs nothing and fails when the licence is declined or there is no terminal" {
+	{
+		all_off
+		echo "step Rosetta on"
+	} >"$FOUNDATION_CONFIG_DIR/bootstrap.conf"
+	printf 'n\n' >"$BATS_TEST_TMPDIR/answers"
+	FOUNDATION_TTY=$BATS_TEST_TMPDIR/answers run "${BASH:-bash}" "$cmd"
+	[ "$status" -ne 0 ]
+	[[ $output == *"Licence not agreed - Rosetta 2 is not installed"* ]]
+	[ -z "$(calls 'sudo softwareupdate')" ]
+	run "${BASH:-bash}" "$cmd"
+	[ "$status" -ne 0 ]
+	[[ $output == *"No terminal to ask on - install it with softwareupdate --install-rosetta"* ]]
+	[ -z "$(calls 'sudo softwareupdate')" ]
+}
+
+@test "Rosetta's dry run names the question and the install, and runs nothing" {
+	{
+		all_off
+		echo "step Rosetta on"
+	} >"$FOUNDATION_CONFIG_DIR/bootstrap.conf"
+	run "${BASH:-bash}" "$cmd" --dry-run
+	[ "$status" -eq 0 ]
+	[[ $output == *"would ask: agree to the Rosetta 2 licence?"* ]]
+	[[ $output == *"would run: sudo softwareupdate --install-rosetta --agree-to-license"* ]]
+	[ -z "$(calls 'sudo softwareupdate')" ]
 }
 
 @test "an unknown step, an unknown argument and a value without a flag are errors" {

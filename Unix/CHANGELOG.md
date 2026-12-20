@@ -16,6 +16,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **The PersonalSteps step refuses a relative path, a path that is no executable file, a line that starts with `sudo` (use `admin`) and an `admin` line naming a Foundation command (root's PATH does not have it).** Each fails the step without stopping the other lines, like a failing command. The section is now read on its own descriptor, closed for each command, so a command that reads its input gets the terminal instead of the remaining lines.
 
+### Fixed
+
+- **The Rosetta step of Bootstrap now asks for the licence itself and installs Rosetta 2.** It left the question to `softwareupdate`, whose prompt failed at once in a real run, before it could be answered, so the step never installed anything. Bootstrap now asks `Agree to Apple's software licence for Rosetta 2? [y/N]` on the terminal and runs `softwareupdate --install-rosetta --agree-to-license` only on yes; declined or without a terminal it installs nothing and fails with a warning. `--dry-run` names the question and the install, and `--list` marks the step `interactive`. Covered by `Bootstrap.bats`; documented in Bootstrap a Mac and the Bootstrap module reference.
+
 ## [0.4.0] - 2026-12-17
 
 ### Added
