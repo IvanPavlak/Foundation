@@ -35,7 +35,7 @@ In execution order. **Default** is the built-in state before any configuration; 
 | Spotlight | off | sudo | `[Spotlight]`: `mdutil -i` per volume | - |
 | Firewall | off | sudo | `[Firewall]`: `socketfilterfw` switches | - |
 | SoftwareUpdate | off | sudo | `[SoftwareUpdate]`: machine-wide `defaults write` lines | - |
-| Rosetta | off | sudo | installs Rosetta 2 on Apple silicon; you agree to its licence | - |
+| Rosetta | off | sudo, interactive | installs Rosetta 2 on Apple silicon once you agree to its licence at the step's own question (`--agree-to-license` only on yes); fails without a terminal or a yes | - |
 | SystemTheme | on | | Set-SystemTheme --auto | SystemTheme |
 | Locale | on | | Set-Locale with `default-locale` of `language.conf`; nothing without one | Locale |
 | DisplayLanguage | on | | Set-DisplayLanguage with `default-display-language`; takes effect after logging out | DisplayLanguage |
@@ -103,4 +103,4 @@ chezmoi apply --dry-run --verbose
 
 ## Still manual
 
-macOS keeps some decisions with the person at the keyboard: privacy permissions (Accessibility, Automation, Full Disk Access), Gatekeeper exceptions, FileVault, signing in to the App Store, approving a kernel extension, and agreeing to Rosetta's licence. The steps that touch these open the right place or stop with the pane to open.
+macOS keeps some decisions with the person at the keyboard: privacy permissions (Accessibility, Automation, Full Disk Access), Gatekeeper exceptions, FileVault, signing in to the App Store, approving a kernel extension, and agreeing to Rosetta's licence. The steps that touch these open the right place, stop with the pane to open, or ask on the terminal (Rosetta).

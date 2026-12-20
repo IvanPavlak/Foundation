@@ -45,7 +45,8 @@
 #   Spotlight          the [Spotlight] indexing switches (off, sudo)
 #   Firewall           the [Firewall] switches (off, sudo)
 #   SoftwareUpdate     the [SoftwareUpdate] preferences (off, sudo)
-#   Rosetta            install Rosetta 2 on Apple silicon; asks to agree to its licence (off, sudo)
+#   Rosetta            install Rosetta 2 on Apple silicon once its licence is agreed to on the
+#                      terminal (off, sudo, interactive)
 #   SystemTheme        Set-SystemTheme --auto
 #   Locale             Set-Locale with default-locale of language.conf (nothing without one)
 #   DisplayLanguage    Set-DisplayLanguage with default-display-language (takes effect after
@@ -132,7 +133,7 @@ CATALOG=(
 	"Spotlight off sudo"
 	"Firewall off sudo"
 	"SoftwareUpdate off sudo"
-	"Rosetta off sudo"
+	"Rosetta off sudo,interactive"
 	"SystemTheme on"
 	"Locale on"
 	"DisplayLanguage on"
@@ -607,8 +608,22 @@ step_rosetta() {
 		log_step "Rosetta 2 is installed"
 		return 0
 	fi
-	# Without --agree-to-license softwareupdate shows the licence and asks; agreeing stays yours.
-	act sudo softwareupdate --install-rosetta
+	# Agreeing stays yours: Bootstrap asks on the terminal and passes --agree-to-license only on yes.
+	# softwareupdate's own prompt fails before it can be answered under the run's transcript.
+	if [ "$dry" -eq 1 ]; then
+		printf '  would ask: agree to the Rosetta 2 licence?\n'
+		act sudo softwareupdate --install-rosetta --agree-to-license
+		return 0
+	fi
+	if ! ask_tty "Agree to Apple's software licence for Rosetta 2 (https://www.apple.com/legal/sla/)? [y/N] "; then
+		log_warning "No terminal to ask on - install it with softwareupdate --install-rosetta"
+		return 1
+	fi
+	if ! foundation_ieq "$REPLY" y; then
+		log_warning "Licence not agreed - Rosetta 2 is not installed"
+		return 1
+	fi
+	act sudo softwareupdate --install-rosetta --agree-to-license
 }
 
 # PersonalSteps (Invoke-PersonalSteps): the [PersonalSteps] lines for this machine type, in order.
