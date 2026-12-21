@@ -463,12 +463,13 @@ startup_record() {
 
 # Waits for a task that runs in another shell and sets ST_STATUS and ST_REASON:
 #   - a final record in the result file: its status and reason
-#   - a Running record whose process is gone: the task closed its own shell, so it counts as
-#     finished (Ended) and the stamp is written, as after a success
+#   - a Running record whose process is gone, still there when the file is read again: the task
+#     closed its own shell, so it counts as finished (Ended) and the stamp is written, as after a
+#     success
 #   - TIMEOUT seconds passed (0 waits without limit): TimedOut; nothing is stopped
 # Usage: startup_wait_result RESULT-FILE TIMEOUT STAMP
 startup_wait_result() {
-	local file=$1 timeout=${2:-600} stamp=$3 started status pid begun reason line
+	local file=$1 timeout=${2:-600} stamp=$3 started status pid begun reason line gone=0
 	started=$(startup_now)
 	# Whole seconds, a fraction rounded up: 0.5 must not become 0, "without limit".
 	case $timeout in *.*[1-9]*) timeout=$((${timeout%%.*} + 1)) ;; *) timeout=${timeout%%.*} ;; esac
@@ -496,11 +497,18 @@ startup_wait_result() {
 			fi
 			# Alive means: a process with that id that started when the record says it did.
 			if ! kill -0 "$pid" 2>/dev/null || { [ -n "$begun" ] && [ "$(startup_process_start "$pid")" != "$begun" ]; }; then
+				# The task writes its final record just before it exits, so it may have landed
+				# since the read: read the file once more before calling the task Ended.
+				if [ "$gone" = 0 ]; then
+					gone=1
+					continue
+				fi
 				ST_STATUS=Ended
 				ST_REASON="The task's shell closed before it reported a result"
 				[ -z "$stamp" ] || date '+%Y-%m-%dT%H:%M:%S%z' >"$stamp" 2>/dev/null || true
 				return 0
 			fi
+			gone=0
 		fi
 		if [ "$timeout" -gt 0 ] && [ $(($(startup_now) - started)) -ge "$timeout" ]; then
 			return 0
