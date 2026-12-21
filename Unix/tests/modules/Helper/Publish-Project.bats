@@ -587,6 +587,66 @@ old_package_untouched() {
 	[ "$(tool_calls dotnet)" -eq 0 ]
 	[ "$(tool_calls 'npm run')" -eq 0 ]
 	[ -z "$(ls -A "$DESKTOP")" ]
+	[[ $output == *"--skip InstallDependencies"* ]]
+}
+
+@test "a failed npm ci is retried once as npm install --no-save, and the run publishes when that succeeds" {
+	mkdir -p "$UI/node_modules"
+	stub_tool npm 'case $1 in
+	ci) exit 255 ;;
+	run)
+		rm -rf dist
+		mkdir -p dist
+		printf "%s\n" "$*" >dist/index.html
+		;;
+esac
+exit 0'
+	pp MyProject --profile Staging
+	[ "$status" -eq 0 ]
+	[ "$(tool_calls 'npm ci')" -eq 1 ]
+	grep -qx 'npm install --no-save' "$BATS_TEST_TMPDIR/tool.log"
+	[ -f "$DESKTOP/Staging-package/Staging-ui.zip" ]
+}
+
+@test "an npm ci that npm refused (exit 1, a lockfile out of sync) or that ran without node_modules is not retried" {
+	mkdir -p "$UI/node_modules"
+	stub_tool npm 'case $1 in ci) exit 1 ;; esac'
+	pp MyProject --profile Staging
+	[ "$status" -eq 1 ]
+	[ "$(tool_calls 'npm install')" -eq 0 ]
+	rm -rf "$UI/node_modules"
+	stub_tool npm 'case $1 in ci) exit 255 ;; esac'
+	pp MyProject --profile Staging
+	[ "$status" -eq 1 ]
+	[ "$(tool_calls 'npm install')" -eq 0 ]
+	[ -z "$(ls -A "$DESKTOP")" ]
+}
+
+@test "an npm install that names a package runs even when node_modules is current" {
+	publish_conf 'default ui-install npm install my-package'
+	mkdir -p "$UI/node_modules"
+	touch -t 202001010000 "$UI/package.json" "$UI/package-lock.json"
+	: >"$UI/node_modules/.package-lock.json"
+	pp MyProject --profile Staging
+	[ "$status" -eq 0 ]
+	[ "$(tool_calls 'npm install my-package')" -eq 1 ]
+}
+
+@test "the dependency install is skipped when node_modules is newer than package.json and the lockfile" {
+	mkdir -p "$UI/node_modules"
+	touch -t 202001010000 "$UI/package.json" "$UI/package-lock.json"
+	: >"$UI/node_modules/.package-lock.json"
+	pp MyProject --profile Staging
+	[ "$status" -eq 0 ]
+	[ "$(tool_calls 'npm ci')" -eq 0 ]
+	[ "$(tool_calls 'npm install')" -eq 0 ]
+	[ -f "$DESKTOP/Staging-package/Staging-ui.zip" ]
+	# A lockfile changed after the install brings it back.
+	touch "$UI/package-lock.json"
+	touch -t 202101010000 "$UI/node_modules/.package-lock.json"
+	pp MyProject --profile Staging
+	[ "$status" -eq 0 ]
+	[ "$(tool_calls 'npm ci')" -eq 1 ]
 }
 
 @test "a UI output folder the build did not write is stale: the profile fails and nothing is written" {

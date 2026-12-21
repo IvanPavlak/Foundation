@@ -59,7 +59,9 @@
 #
 # Several profiles: a failed one is reported and the others still run; a summary table follows
 # and the exit status is 1 when any failed. The npm dependencies are installed once per run, before
-# anything builds (step InstallDependencies: npm ci, or npm install without a lockfile; a failed
+# anything builds (step InstallDependencies: npm ci, or npm install without a lockfile; skipped
+# when node_modules is newer than package.json and the lockfile; an npm ci that fails with a
+# system error while node_modules exists is retried once as npm install --no-save; a failed
 # install publishes nothing). A ui-output folder that holds no file written by this build is an
 # earlier build's: the profile fails. Step OpenFolder (ask: a Yes/No
 # question) opens the package folder(s) in Finder. --skip STEP and --include STEP (repeatable or
@@ -504,18 +506,53 @@ resolve_ui_command() {
 	[ ${#ui_command[@]} -gt 0 ] || return 1
 }
 
+# Succeeds when the UI's node_modules was installed after the last change to package.json and the
+# lockfile: npm writes node_modules/.package-lock.json at the end of every install, so that file is
+# no older than package.json, package-lock.json and npm-shrinkwrap.json (those that exist).
+npm_dependencies_current() { # UI_DIR
+	local installed=$1/node_modules/.package-lock.json name
+	[ -f "$installed" ] || return 1
+	for name in package.json package-lock.json npm-shrinkwrap.json; do
+		if [ -f "$1/$name" ] && [ "$1/$name" -nt "$installed" ]; then
+			return 1
+		fi
+	done
+	return 0
+}
+
 # The dependency install, once per run and before anything builds (npm ci becomes npm install
 # without a lockfile): skipped when no selected profile's UI can be built (each lacks a ui-require
-# file) and for an empty ui-install. A failed install publishes nothing.
+# file), for an empty ui-install, and for a bare npm install (npm ci or npm install with options
+# only, no package names) when node_modules is current; a skip does not prove an exact match, so
+# packages added to node_modules by hand since that install stay. An npm ci that fails with a
+# system error (npm exits with the error's errno) while node_modules exists is run once more as
+# npm install --no-save, which keeps the installed packages instead of deleting node_modules first
+# and leaves package.json and the lockfile untouched; npm's own refusals exit with 1 and are not
+# retried, so a lockfile out of sync with package.json still stops the run. A failed install
+# publishes nothing.
 install_dependencies() {
-	local words=()
+	local words=() retry=() word bare=1 code=0
 	read -r -a words <<<"$ui_install"
 	[ ${#words[@]} -gt 0 ] || return 0
 	if [ "${words[*]}" = "npm ci" ] && [ ! -f "$ui_dir/package-lock.json" ] && [ ! -f "$ui_dir/npm-shrinkwrap.json" ]; then
 		words=(npm install)
 	fi
+	for word in "${words[@]:2}"; do
+		case $word in -*) ;; *) bare=0 ;; esac
+	done
+	if [ "$bare" -eq 1 ] && [ "${words[0]}" = npm ] && case ${words[1]:-} in ci | install | i) true ;; *) false ;; esac && npm_dependencies_current "$ui_dir"; then
+		log_step "[Dependencies] node_modules is newer than package.json and the lockfile - install skipped"
+		return 0
+	fi
 	log_step "[Dependencies] ${words[*]} in $ui_dir"
-	publish_run_in "$ui_dir" "${words[@]}"
+	publish_run_in "$ui_dir" "${words[@]}" || code=$?
+	[ "$code" -ne 0 ] || return 0
+	if [ "${words[0]}" != npm ] || [ "${words[1]:-}" != ci ] || [ "$code" -eq 1 ] || [ ! -d "$ui_dir/node_modules" ]; then
+		return 1
+	fi
+	retry=(npm install --no-save "${words[@]:2}")
+	log_warning "[Dependencies] ${words[*]} failed - retrying with ${retry[*]}, which keeps the installed packages"
+	publish_run_in "$ui_dir" "${retry[@]}"
 }
 
 # The marker check of one staged part. Usage: verify_part LABEL DIR MARKER PROFILE
@@ -814,7 +851,7 @@ if [ "$want_ui" -eq 1 ] && [ -n "$ui_dir" ] && [ "$install_step" = on ]; then
 		index=$((index + 1))
 	done
 	if [ "$buildable" -eq 1 ] && ! install_dependencies; then
-		foundation_die "The UI dependency install failed - nothing was published"
+		foundation_die "The UI dependency install failed - nothing was published! Fix the install, or pass --skip InstallDependencies to build with the installed packages."
 	fi
 fi
 
