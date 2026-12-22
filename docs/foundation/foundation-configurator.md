@@ -203,7 +203,7 @@ Check: `Test-ConfigurationSchema --quiet` (the template resolves, every action r
 6. **Software update** (when on): which `defaults DOMAIN KEY TYPE VALUE` lines (automatic check, download, security installs, macOS and App Store installs). Default: the base file's lines.
 7. **Spotlight** (when on): `index VOLUME on|off` per volume. Default: `index / on`.
 8. **Packages:** an extra `trust` entry only when a Brewfile adds a cask from a third-party tap; another `brewfile` only when the user keeps one elsewhere. The packages themselves go in `Unix/Brewfile.local` ([below](#brewfilelocal)). Default: nothing.
-9. **Personal steps:** anything the fork runs on every provisioning that no step covers, one `COMMAND [ARG...]` line each, in order. Lines are split into words with no shell, so a pipe, `&&` or a quoted argument becomes a script of the user's own that the line names. Default: none.
+9. **Personal steps:** anything the fork runs on every provisioning that no step covers, one `[admin] [interactive] COMMAND [ARG...]` line each, in order (`interactive` for a command that needs the terminal itself to ask something; its output is then not logged). Lines are split into words with no shell, so a pipe, `&&` or a quoted argument becomes a script of the user's own that the line names. Default: none.
 
 Check: `Bootstrap --list` shows the new states (the RUNS column confirms a `step` line took effect); `Bootstrap --dry-run` prints what a run would do.
 

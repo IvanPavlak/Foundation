@@ -226,13 +226,14 @@ section() {
 	conf_section "$config" "$1" 2>/dev/null || true
 }
 
-# Prints the command under --dry-run, runs it otherwise. Usage: act COMMAND [ARGS...]
+# Prints the external program under --dry-run, runs it otherwise, its output in the session log too
+# (log_command). Usage: act PROGRAM [ARGS...]
 act() {
 	if [ "$dry" -eq 1 ]; then
 		printf '  would run: %s\n' "$*"
 		return 0
 	fi
-	"$@"
+	log_command "$@"
 }
 
 # Runs a Foundation command. BOOTSTRAP_COMMAND_DIR, when set, holds executables that stand in for
@@ -304,7 +305,7 @@ step_homebrew() {
 	elif [ "$dry" -eq 1 ]; then
 		printf '  would run: /bin/bash -c "$(curl -fsSL %s)"\n' "$installer"
 	else
-		/bin/bash -c "$(curl -fsSL "$installer")" || return 1
+		log_command /bin/bash -c "$(curl -fsSL "$installer")" || return 1
 	fi
 	local brew
 	brew=$(brew_path) && [ "$dry" -eq 0 ] && eval "$("$brew" shellenv)"
@@ -399,12 +400,12 @@ step_dotfiles() {
 		fi
 		return 0
 	fi
-	chezmoi init --source "$FOUNDATION_UNIX" || return 1
+	log_command chezmoi init --source "$FOUNDATION_UNIX" || return 1
 	backup_chezmoi_targets chezmoi || {
 		log_error "A backup failed - chezmoi apply skipped, the original is untouched"
 		return 1
 	}
-	chezmoi apply
+	log_command chezmoi apply
 }
 
 # Links the old GNU stow layer left in the home folder (they point into Unix/stow, which is gone);
@@ -495,7 +496,7 @@ step_permissions() {
 # machine type names the repository groups to update; All, or no line, updates every repository.
 # Groups may be space- or comma-separated. Group names only, as on Windows: a name that is no
 # group of repositories.conf (a repository's included) is reported with the configured groups,
-# nothing is updated and the step fails.
+# nothing is updated and the step fails. --quiet: one line per repository and the totals.
 step_repository_update() {
 	local scope='' repositories group words=() groups=()
 	if [ -n "$config" ]; then
@@ -503,14 +504,14 @@ step_repository_update() {
 	fi
 	read -r -a words <<<"${scope//,/ }"
 	if [ ${#words[@]} -eq 0 ] || { [ ${#words[@]} -eq 1 ] && foundation_ieq "${words[0]}" All; }; then
-		run_command '' Update-Repositories --all
+		run_command '' Update-Repositories --all --quiet
 		return
 	fi
 	foundation_load repository || return 1
 	repositories=$(conf_path repositories.conf) || repositories=''
 	while IFS= read -r group; do groups+=("$group"); done < <(repo_scope_groups "$repositories" repository-scope "${words[@]}")
 	[ ${#groups[@]} -gt 0 ] || return 1
-	run_command '' Update-Repositories --group "${groups[@]}"
+	run_command '' Update-Repositories --group "${groups[@]}" --quiet
 }
 
 # ObsidianSettings (the Obsidian link of SymbolicLinkMaker): the vault's .obsidian becomes a link
@@ -627,56 +628,69 @@ step_rosetta() {
 }
 
 # PersonalSteps (Invoke-PersonalSteps): the [PersonalSteps] lines for this machine type, in order.
-# Each is [admin] COMMAND [ARG...], split into words and run as it is (no shell: no quoting, pipes or
+# Each is [admin] [interactive] COMMAND [ARG...], split into words and run as it is (no shell: no quoting, pipes or
 # &&). A word holding $NAME, or starting with ~, is expanded ($DEV is the dev root). COMMAND is an
 # absolute path, run in its own folder, or a Foundation command or any command on PATH, run in the
 # current folder. A leading `admin` runs the line with sudo, under the run's one password prompt
 # (personal_has_admin_line makes resolve_states ask for it); without the password the line is
-# skipped and reported like a root step. Refused, failing the step without stopping the other lines:
+# skipped and reported like a root step. What a line prints goes into the session log; a leading
+# `interactive` (before or after admin; the Interactive key of Windows) gives the command the
+# terminal itself instead, for one that asks something its own way or draws on the screen, and
+# leaves its output out of the logs. Without a terminal such a line runs like any other. Refused, failing the step without stopping the other lines:
 # a line that starts with sudo itself, an admin line naming a Foundation command (root's PATH does
 # not have it), a relative path, a path that is no executable file, a non-zero exit. An unknown
 # bare command is skipped with a warning. With no line that applies the step says so. The section is
 # read on its own descriptor, closed for each command, so a command reading its input gets the
 # terminal and cannot take the remaining lines.
 personal_has_admin_line() {
-	local line
-	while IFS= read -r line; do
-		case $line in admin | 'admin '* | admin$'\t'*) return 0 ;; esac
+	local first second _
+	while read -r first second _; do
+		case "$first $second" in 'admin '* | 'interactive admin') return 0 ;; esac
 	done < <(section PersonalSteps)
 	return 1
 }
 
 # Runs one personal line in a subshell: into DIR when it is not empty, then the words, with sudo when
-# ADMIN is 1. Usage: personal_run DIR ADMIN WORD...
+# ADMIN is 1 and on the terminal itself when INTERACTIVE is 1.
+# Usage: personal_run DIR ADMIN INTERACTIVE WORD...
 personal_run() {
-	local dir=$1 admin=$2
-	shift 2
+	local dir=$1 admin=$2 interactive=$3 tty=${FOUNDATION_TTY:-/dev/tty} run=(log_command)
+	shift 3
 	if [ -n "$dir" ]; then cd "$dir" || return 1; fi
+	if [ "$interactive" -eq 1 ] && [ -r "$tty" ] && [ -w "$tty" ] && { : <"$tty"; } 2>/dev/null; then
+		exec <"$tty" >>"$tty" 2>&1
+		run=()
+	fi
 	if [ "$admin" -eq 1 ]; then
-		sudo "$@"
+		${run[@]+"${run[@]}"} sudo "$@"
 	elif foundation_has_command "$1"; then
 		command_run "$@"
 	else
-		"$@"
+		${run[@]+"${run[@]}"} "$@"
 	fi
 }
 
 step_personal() {
-	local line words failed=0 any=0 admin dir fd i suffix
+	local line words failed=0 any=0 admin interactive dir fd i suffix
 	exec {fd}< <(section PersonalSteps)
 	while IFS= read -r -u "$fd" line; do
 		read -r -a words <<<"$line"
 		[ ${#words[@]} -gt 0 ] || continue
 		any=1
 		admin=0
-		if [ "${words[0]}" = admin ]; then
-			admin=1
+		interactive=0
+		while [ ${#words[@]} -gt 0 ]; do
+			case ${words[0]} in
+				admin) admin=1 ;;
+				interactive) interactive=1 ;;
+				*) break ;;
+			esac
 			words=("${words[@]:1}")
-			if [ ${#words[@]} -eq 0 ]; then
-				log_error "Personal step [admin] names no command"
-				failed=1
-				continue
-			fi
+		done
+		if [ ${#words[@]} -eq 0 ]; then
+			log_error "Personal step [$line] names no command"
+			failed=1
+			continue
 		fi
 		if [ "${words[0]}" = sudo ]; then
 			log_error "Personal step [${words[*]}] not run - start the line with admin instead of sudo"
@@ -716,6 +730,7 @@ step_personal() {
 		esac
 		suffix=''
 		[ "$admin" -eq 0 ] || suffix=' (as administrator)'
+		[ "$interactive" -eq 0 ] || suffix+=' (interactive)'
 		if [ "$dry" -eq 1 ]; then
 			printf '  would run: %s%s\n' "${words[*]}" "$suffix"
 			continue
@@ -728,9 +743,9 @@ step_personal() {
 		if [ "$admin" -eq 1 ]; then
 			log_warning "Personal step => ${words[*]}$suffix"
 		else
-			log_step "Personal step => ${words[*]}"
+			log_step "Personal step => ${words[*]}$suffix"
 		fi
-		(personal_run "$dir" "$admin" "${words[@]}") {fd}<&- && continue
+		(personal_run "$dir" "$admin" "$interactive" "${words[@]}") {fd}<&- && continue
 		log_error "Personal step [${words[*]}] failed"
 		failed=1
 	done
@@ -893,14 +908,14 @@ if [ "$(uname -s)" != Darwin ]; then
 	foundation_die "Bootstrap supports macOS only"
 fi
 
-# The transcript (Start-Logging): stdout and stderr through tee into the file, colour codes
-# stripped there; the console keeps its colours (LOG_FORCE_COLOR) though stdout is now a pipe.
+# The transcript (Start-Logging): stdout and stderr through tee into the file, colour codes and
+# progress redraws left out there (logfile_plain); the console keeps its colours (LOG_FORCE_COLOR) though stdout is now a pipe.
 transcript=''
 tee_pid=''
 if [ "$dry" -eq 0 ] && mkdir -p "$HOME/Desktop" 2>/dev/null; then
 	transcript=$HOME/Desktop/BootstrapLog_$(date +%Y-%m-%d_%H-%M-%S).log
 	[ -t 1 ] && export LOG_FORCE_COLOR=1
-	exec > >(tee >(sed "s/$(printf '\033')\[[0-9;]*m//g" >>"$transcript")) 2>&1
+	exec > >(tee >(logfile_plain >>"$transcript")) 2>&1
 	tee_pid=$!
 fi
 

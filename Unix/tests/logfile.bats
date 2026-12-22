@@ -3,7 +3,8 @@
 # reach Errors.log, FOUNDATION_LOGGING=off writes nothing, retention by age, count and size (a dry
 # run naming each file once), and logging.conf is read as every config file is (overlay, @TYPE,
 # -LINE), even before config.sh loads. Also the console side: debug lines only at verbose, the
-# quiet level, the level, directory, error-file and color lines. The command that logs is
+# quiet level, the level, directory, error-file and color lines; and log_command, which puts an
+# external program's output on the console and, plain, in the session log. The command that logs is
 # Test-MachineOnline against a ping stand-in, so no packet leaves.
 
 load helpers
@@ -164,6 +165,40 @@ setup() {
 	[ "$output" = $'\n Careful\n\n=> Broken' ]
 	for level in TITLE STEP SUCCESS WARNING ERROR; do grep -q "\[$level\]" "$FOUNDATION_LOG_FILE"; done
 	grep -q '\[STEP\] Part' "$FOUNDATION_LOG_FILE"
+}
+
+@test "log_command shows a program's output, logs it plain and returns its status" {
+	export FOUNDATION_LOG_FILE=$BATS_TEST_TMPDIR/session.log
+	: >"$FOUNDATION_LOG_FILE"
+	stub_tool noisy 'printf "first\n10%%\r100%%\r\n\033[32mgreen\033[0m\n"; echo wrong >&2; cat; printf "no newline"; exit 7'
+	run log_command noisy one two <<<"from stdin"
+	[ "$status" -eq 7 ]
+	[[ $output == *$'\033[32mgreen'* ]]
+	[[ $output == *"wrong"* ]]
+	log_step after
+	[ "$(sed 's/^..:..:.. //' "$FOUNDATION_LOG_FILE")" = $'first\n100%\ngreen\nwrong\nfrom stdin\nno newline\n[STEP] after' ]
+	grep -qx 'noisy one two' "$BATS_TEST_TMPDIR/tool.log"
+}
+
+@test "log_command without a session, or with a log it cannot write, runs the program as it is" {
+	stub_tool noisy 'echo shown; exit 3'
+	run log_command noisy
+	[ "$status" -eq 3 ]
+	[ "$output" = shown ]
+	FOUNDATION_LOG_FILE=$BATS_TEST_TMPDIR/gone/session.log run log_command noisy
+	[ "$status" -eq 3 ]
+	[ "$output" = shown ]
+}
+
+@test "log_command does not wait for a process the program leaves running" {
+	export FOUNDATION_LOG_FILE=$BATS_TEST_TMPDIR/session.log
+	: >"$FOUNDATION_LOG_FILE"
+	stub_tool starter 'echo started; sleep 12 & exit 0'
+	SECONDS=0
+	# Descriptor 3 is bats' own: held open, it would keep the suite waiting for the sleep.
+	log_command starter >/dev/null 3>&-
+	[ "$SECONDS" -lt 8 ]
+	grep -qx started "$FOUNDATION_LOG_FILE"
 }
 
 @test "level quiet in logging.conf is a command's default; FOUNDATION_LOG_LEVEL and -v beat it" {

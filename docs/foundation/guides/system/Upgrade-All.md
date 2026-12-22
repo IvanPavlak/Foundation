@@ -48,7 +48,8 @@ Upgrade-All Homebrew
 ```
 
 The listed formulae that are installed are pinned before `brew upgrade` runs; a formula not
-installed yet is reported and pinned by the first run after it is.
+installed yet is reported and pinned by the first run after it is. What brew, mas and
+softwareupdate print is also in the session log (`Get-LogPath Upgrade-All`).
 
 ## Verification
 

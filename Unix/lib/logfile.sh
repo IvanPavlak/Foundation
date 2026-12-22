@@ -1,7 +1,8 @@
 # shellcheck shell=bash
 # File logging of the Unix half - the Start-Logging / Write-Log mirror of the Windows Logging
 # module. Every log_* line a Foundation command prints is also appended, plain and timestamped, to a
-# session log; errors go to the shared error log as well. A session is one top-level command:
+# session log; errors go to the shared error log as well, and log_command adds what an external
+# program prints. A session is one top-level command:
 # the commands it runs (foundation_run) inherit FOUNDATION_LOG_FILE and write into the same file.
 #
 #   Unix/logs/Session_<yyyy-MM-dd_HH-mm-ss>_<Command>.log   (gitignored; Pinned/ is never pruned)
@@ -153,6 +154,47 @@ logfile__write() { # LEVEL MESSAGE
 		printf '%s %s (%s)\n' "$(date +%Y-%m-%d)" "$line" "${FOUNDATION_LOG_FILE##*/}" 2>/dev/null >>"$(logfile_dir)/$(logfile_error_file)" || true
 	fi
 	return 0
+}
+
+# Text as a log keeps it: escape sequences (colours, cursor moves) removed, and of a line a program
+# redrew with carriage returns (a progress bar) only the last state; a last line without a newline
+# gets one. Bytes, not characters, so invalid UTF-8 cannot stop it, and each line is written as it
+# comes, so a run that is killed keeps what it printed.
+logfile_plain() {
+	LC_ALL=C awk '{ gsub(/\033\[[0-9;?]*[A-Za-z]/, ""); sub(/\r+$/, ""); sub(/^.*\r/, ""); print; fflush() }'
+}
+
+# The reading end of log_command: stdin to the console as it arrives (a prompt without a newline
+# too) and, plain, to the session log. Ends once the log has everything. A log that cannot be
+# written is read on, so the program never loses its output.
+logfile__tee() {
+	tee >({ logfile_plain >>"$FOUNDATION_LOG_FILE" || cat >/dev/null; } 2>/dev/null)
+	wait "$!" 2>/dev/null
+}
+
+# Runs an external program with its output, stdout and stderr, on the console and in the session log
+# (Invoke-LoggedCommand), and returns its status; its input stays as it is. Without a session it
+# runs as if called directly. Not for a Foundation command, which writes its own lines to the
+# session (they would be there twice), nor for a program that needs the terminal as its output: it
+# prints to a pipe here, so most tools leave out colours and progress bars. A program that leaves
+# a process running holds the caller up for two seconds at most.
+# Usage: log_command PROGRAM [ARGS...]
+log_command() {
+	if [ -z "${FOUNDATION_LOG_FILE:-}" ] || [ ! -w "$FOUNDATION_LOG_FILE" ]; then
+		"$@"
+		return
+	fi
+	local logfile__reader='' logfile__status=0 logfile__until
+	{
+		# Read before the program runs, which may start background processes of its own.
+		logfile__reader=$!
+		"$@"
+	} > >(logfile__tee) 2>&1 || logfile__status=$?
+	logfile__until=$((SECONDS + 2))
+	while kill -0 "$logfile__reader" 2>/dev/null && [ "$SECONDS" -lt "$logfile__until" ]; do
+		sleep 0.02
+	done
+	return "$logfile__status"
 }
 
 # Starts a session for COMMAND unless one is already open (a nested command) or logging is off.
