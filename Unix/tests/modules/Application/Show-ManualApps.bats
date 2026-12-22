@@ -49,6 +49,14 @@ overlay() { printf '%s\n' "$@" >"$FOUNDATION_CONFIG_DIR/manual-apps.local.conf";
 	[[ $output == *"No manual apps are listed"* ]]
 }
 
+@test "a path may be a plain file" {
+	: >"$BATS_TEST_TMPDIR/MyFont.otf"
+	conf "app https://example.com/font $BATS_TEST_TMPDIR/MyFont.otf"
+	run "${BASH:-bash}" "$cmd"
+	[ "$status" -eq 0 ]
+	[ -z "$output" ]
+}
+
 @test "a line for another machine type is left out" {
 	conf "@Work app https://example.com/work $apps/WorkOnly.app" "@Laptop app https://example.com/laptop $apps/LaptopOnly.app"
 	CONF_MACHINE_TYPE=Work run "${BASH:-bash}" "$cmd"
@@ -79,8 +87,8 @@ overlay() { printf '%s\n' "$@" >"$FOUNDATION_CONFIG_DIR/manual-apps.local.conf";
 }
 
 @test "a broken line is reported and skipped with status 1; the others are still checked" {
-	# Another kind, no path, the fields in the wrong order, a relative path.
-	for line in "item https://example.com/bad $apps/One.app" "app https://example.com/bad" "app $apps/One.app https://example.com/bad" "app https://example.com/bad Applications/One.app"; do
+	# Another kind, no path, a link without a scheme, the fields in the wrong order, a relative path.
+	for line in "item https://example.com/bad $apps/One.app" "app https://example.com/bad" "app example.com/bad $apps/One.app" "app $apps/One.app https://example.com/bad" "app https://example.com/bad Applications/One.app"; do
 		conf "$line" "app https://example.com/gone $apps/Gone.app"
 		run "${BASH:-bash}" "$cmd"
 		[ "$status" -eq 1 ]
@@ -90,12 +98,12 @@ overlay() { printf '%s\n' "$@" >"$FOUNDATION_CONFIG_DIR/manual-apps.local.conf";
 	done
 }
 
-@test "only broken lines: reported without a title, and --all does not call the list empty" {
+@test "only broken lines: reported under the title, and --all does not call the list empty" {
 	conf "app https://example.com/bad"
 	run "${BASH:-bash}" "$cmd" --all
 	[ "$status" -eq 1 ]
-	[ "${#lines[@]}" -eq 1 ]
-	[[ $output == *"skipped => app https://example.com/bad"* ]]
+	[[ $output == *"Manual Apps"*"skipped => app https://example.com/bad"* ]]
+	[[ $output != *"No manual apps"* ]]
 }
 
 @test "an unknown argument and a missing manual-apps.conf are errors" {

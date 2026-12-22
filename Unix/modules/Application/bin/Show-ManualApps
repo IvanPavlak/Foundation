@@ -33,7 +33,7 @@ done
 
 config=$(conf_path manual-apps.conf) || foundation_die "Missing Unix/config/manual-apps.conf"
 
-broken=0
+broken=()
 missing=()
 installed=()
 while IFS= read -r line; do
@@ -48,8 +48,7 @@ while IFS= read -r line; do
 		problem="the link must be followed by an absolute path"
 	fi
 	if [ -n "$problem" ]; then
-		log_error "manual-apps.conf: $problem, skipped => $line"
-		broken=1
+		broken+=("$problem, skipped => $line")
 		continue
 	fi
 	name=$(basename "$path" .app)
@@ -57,11 +56,12 @@ while IFS= read -r line; do
 done < <(conf_lines "$config")
 
 [ "$all" -eq 1 ] || installed=()
-if [ $((${#missing[@]} + ${#installed[@]})) -gt 0 ]; then
+if [ $((${#broken[@]} + ${#missing[@]} + ${#installed[@]})) -gt 0 ]; then
 	log_title "Manual Apps"
+	for problem in "${broken[@]}"; do log_error "manual-apps.conf: $problem"; done
 	for name in "${installed[@]}"; do log_success "Installed => $name"; done
 	for name in "${missing[@]}"; do log_warning "Not installed, install it by hand => $name"; done
-elif [ "$all" -eq 1 ] && [ "$broken" -eq 0 ]; then
+elif [ "$all" -eq 1 ]; then
 	log_step "No manual apps are listed for this Mac"
 fi
-exit "$broken"
+[ ${#broken[@]} -eq 0 ]
