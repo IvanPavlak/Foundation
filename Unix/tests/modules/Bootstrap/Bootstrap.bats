@@ -371,6 +371,26 @@ personal_script() {
 	[ -z "$(calls cmd)" ]
 }
 
+@test "Show-ManualApps runs once after the last step and before the summary, and never decides the exit status" {
+	conf
+	MANUAL_STATUS=1 run "${BASH:-bash}" "$cmd" --only SystemDefaults,DockPins
+	[ "$status" -eq 0 ]
+	[ "$(grep -E '^(cmd|manual)' "$BATS_TEST_TMPDIR/tool.log")" = $'cmd Set-SystemDefaults \ncmd Set-DockPins \nmanual Show-ManualApps ' ]
+	[[ $output == *"DockPins"*"manual apps reminder"*"Summary"*"Ran: SystemDefaults DockPins"* ]]
+	# A failed run shows it too, and a dry run, since it only reads; --list runs nothing.
+	: >"$BATS_TEST_TMPDIR/tool.log"
+	FAIL_COMMANDS=Set-DockPins run "${BASH:-bash}" "$cmd" --only DockPins
+	[ "$status" -eq 1 ]
+	[[ $output == *"manual apps reminder"*"failed step(s): DockPins"* ]]
+	: >"$BATS_TEST_TMPDIR/tool.log"
+	run "${BASH:-bash}" "$cmd" --only DockPins --dry-run
+	[ "$status" -eq 0 ]
+	[ "$(calls manual)" = "manual Show-ManualApps " ]
+	: >"$BATS_TEST_TMPDIR/tool.log"
+	run "${BASH:-bash}" "$cmd" --list
+	[ -z "$(calls manual)" ]
+}
+
 @test "a run keeps a plain transcript on the Desktop and ends with its path and the total duration; a dry run keeps none" {
 	conf
 	unset NO_COLOR

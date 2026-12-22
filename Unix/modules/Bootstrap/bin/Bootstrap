@@ -92,7 +92,9 @@
 # password skips the steps that cannot run without it. A failed step does not stop the run: the
 # summary lists the failed steps and the exit status is 1. The exit status is also 1 when steps
 # were skipped for lack of administrator rights, even with no failed step, so a script sees the
-# run as incomplete. --list prints every step with its default and its state for this run; --dry-run prints or previews what each step would do,
+# run as incomplete. Before the summary Show-ManualApps names the apps of manual-apps.conf that
+# have to be installed by hand and are missing (never with --list; it changes neither the summary nor
+# the exit status). --list prints every step with its default and its state for this run; --dry-run prints or previews what each step would do,
 # never asks for the password and changes nothing.
 #
 # Like the Windows Start-Logging / Stop-Logging, a run (not --list, not a dry run) keeps a
@@ -1006,6 +1008,10 @@ done
 language_readback ''
 
 [ -n "${LOGOUT_HINT:-}" ] && log_step "Log out and back in so keyboard and trackpad settings apply"
+
+# The apps to install by hand that are missing, in a dry run too: it only reads. A reminder, so its
+# status is not the run's, and before the summary, whose failed steps stay the last thing read.
+command_run Show-ManualApps || true
 
 log_title "Summary"
 log_step "Ran: ${ran[*]:-none}"

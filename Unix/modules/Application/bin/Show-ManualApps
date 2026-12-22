@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Show-ManualApps - names the apps to install by hand that are not on this Mac yet, with their links.
+#
+# Usage: Show-ManualApps [--all]
+#
+# Some software is in no package manager. manual-apps.conf lists it, one `app URL PATH` per app: an
+# app counts as installed when PATH exists, usually its bundle in /Applications, and is named after
+# the last part of PATH. A line may start with @TYPE to apply on one machine type only. It is a
+# reminder: it downloads, installs and changes nothing, and prints nothing when no app is missing.
+# Bootstrap runs it at the end. --all also shows the apps that are installed. A line that cannot be
+# read is reported and skipped, and the exit status is then 1; a missing app alone leaves it 0.
+_foundation=${BASH_SOURCE[0]}
+while [ -L "$_foundation" ]; do
+	_link=$(readlink "$_foundation")
+	case $_link in /*) _foundation=$_link ;; *) _foundation=$(dirname "$_foundation")/$_link ;; esac
+done
+. "$(dirname "$_foundation")/../../../lib/foundation.sh" || exit 1
+foundation_require_bash || exit 1
+foundation_load config
+
+foundation_normalize_args "$@"
+set -- "${FOUNDATION_ARGS[@]}"
+foundation_common_flags "$@"
+
+all=0
+for argument in "$@"; do
+	case $argument in
+		--all) all=1 ;;
+		-v | --verbose) ;;
+		*) foundation_die "Unknown argument [$argument] - usage: Show-ManualApps [--all]" ;;
+	esac
+done
+
+config=$(conf_path manual-apps.conf) || foundation_die "Missing Unix/config/manual-apps.conf"
+
+broken=0
+missing=()
+installed=()
+while IFS= read -r line; do
+	read -r kind url path <<<"$line"
+	path=$(foundation_expand_path "$path")
+	problem=''
+	if [ "$kind" != app ]; then
+		problem="unknown line kind [$kind]"
+	elif [[ $url != *://* ]]; then
+		problem="the first field must be a link (https://...)"
+	elif [[ $path != /* ]]; then
+		problem="the link must be followed by an absolute path"
+	fi
+	if [ -n "$problem" ]; then
+		log_error "manual-apps.conf: $problem, skipped => $line"
+		broken=1
+		continue
+	fi
+	name=$(basename "$path" .app)
+	if [ -e "$path" ]; then installed+=("$name"); else missing+=("$name: $url"); fi
+done < <(conf_lines "$config")
+
+[ "$all" -eq 1 ] || installed=()
+if [ $((${#missing[@]} + ${#installed[@]})) -gt 0 ]; then
+	log_title "Manual Apps"
+	for name in "${installed[@]}"; do log_success "Installed => $name"; done
+	for name in "${missing[@]}"; do log_warning "Not installed, install it by hand => $name"; done
+elif [ "$all" -eq 1 ] && [ "$broken" -eq 0 ]; then
+	log_step "No manual apps are listed for this Mac"
+fi
+exit "$broken"

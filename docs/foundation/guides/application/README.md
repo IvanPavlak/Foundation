@@ -1,7 +1,7 @@
 # Application Module Configuration Guides
 
 The Application module launches and focuses applications, browser groups, VS Code folders and
-profiles, Obsidian, Acrobat and Docker Desktop; see [the module reference](../../modules/Application.md).
+profiles, Obsidian, Acrobat and Docker Desktop, and names the apps to install by hand; see [the module reference](../../modules/Application.md).
 
 ## Configurable Commands
 
@@ -21,6 +21,7 @@ profiles, Obsidian, Acrobat and Docker Desktop; see [the module reference](../..
 | `Open-T3Code` | `apps.conf` | [Open-T3Code](Open-T3Code.md) |
 | `Open-VSCode` | `vscode-folders.conf`, `vscode-workspaces.conf` | [Open-VSCode](Open-VSCode.md) |
 | `Open-VSCodeWorkspace` | `vscode-workspaces.conf` | [Open-VSCodeWorkspace](Open-VSCodeWorkspace.md) |
+| `Show-ManualApps` | `manual-apps.conf` | [Show-ManualApps](Show-ManualApps.md) |
 
 ## Commands With No Configuration
 
