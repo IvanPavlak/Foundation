@@ -56,6 +56,14 @@ setup() {
 	calls "sudo $MY_ROOT/install.sh managed" | grep -q .
 	[ "$(cat "$BATS_TEST_TMPDIR/admin.out")" = "$MY_ROOT" ]
 	[[ $output == *"(as administrator)"* ]]
+	# interactive before admin, or after it, still needs the password.
+	: >"$BATS_TEST_TMPDIR/tool.log"
+	conf "[PersonalSteps]" 'interactive admin $MY_ROOT/install.sh managed'
+	run "${BASH:-bash}" "$cmd" --only PersonalSteps
+	[ "$status" -eq 0 ]
+	[ "$(calls 'sudo -v' | wc -l | tr -d ' ')" -eq 1 ]
+	calls "sudo $MY_ROOT/install.sh managed" | grep -q .
+	[[ $output == *"(as administrator) (interactive)"* ]]
 }
 
 @test "PersonalSteps: a refused password skips the admin lines and fails the run; dry run and Foundation commands" {

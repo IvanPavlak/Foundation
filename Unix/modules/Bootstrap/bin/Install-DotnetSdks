@@ -84,7 +84,7 @@ for channel in "${channels[@]}"; do
 		}
 	fi
 	log_step "Installing .NET SDK $channel into $root..."
-	if sudo bash "$script" --channel "$channel" --install-dir "$root" --no-path </dev/null; then
+	if log_command sudo bash "$script" --channel "$channel" --install-dir "$root" --no-path </dev/null; then
 		log_success ".NET SDK $channel installed!"
 	else
 		log_error "dotnet-install.sh failed for channel $channel"

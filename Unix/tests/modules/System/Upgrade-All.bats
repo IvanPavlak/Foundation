@@ -39,6 +39,17 @@ exit 0"
 	[ "$(cat "$log")" = "$(printf 'brew list --pinned\nbrew update\nbrew upgrade\nmas outdated')" ]
 }
 
+@test "what the managers print reaches the session log and the console" {
+	export FOUNDATION_LOG_FILE=$BATS_TEST_TMPDIR/session.log
+	: >"$FOUNDATION_LOG_FILE"
+	stub_tool brew '[ "$1" = upgrade ] && echo "Upgrading jq" && exit 1; exit 0'
+	MAS_OUTDATED='497799835 Xcode (16.0 -> 16.1)' run "${BASH:-bash}" "$cmd"
+	[ "$status" -ne 0 ]
+	[[ $output == *"Upgrading jq"* ]]
+	grep -qx 'Upgrading jq' "$FOUNDATION_LOG_FILE"
+	grep -qx '  497799835 Xcode (16.0 -> 16.1)' "$FOUNDATION_LOG_FILE"
+}
+
 @test "pinned formulae are listed before the Homebrew upgrade" {
 	printf 'brew node\nbrew python@3.12\n' >"$pins"
 	BREW_PINNED=$'node\npython@3.12' run "${BASH:-bash}" "$cmd" Homebrew

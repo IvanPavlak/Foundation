@@ -20,7 +20,7 @@ from the sections of `bootstrap.conf`.
 | [`bootstrap.conf`](../../configuration.md#bootstrapconf) | `[Spotlight]` `index VOLUME on\|off` | `index / on` | Spotlight indexing per volume (`sudo mdutil -i`), applied by the Spotlight step |
 | [`bootstrap.conf`](../../configuration.md#bootstrapconf) | `[Firewall]` `KEY on\|off` | `globalstate on`, `allowsigned on`, `allowsignedapp on` | The application firewall switches `globalstate`, `stealthmode`, `allowsigned`, `allowsignedapp`, applied by the Firewall step |
 | [`bootstrap.conf`](../../configuration.md#bootstrapconf) | `[SoftwareUpdate]` `defaults DOMAIN KEY TYPE VALUE` | automatic update checks and downloads on | Machine-wide preferences written with `sudo defaults write` by the SoftwareUpdate step |
-| [`bootstrap.conf`](../../configuration.md#bootstrapconf) | `[PersonalSteps]` `[admin] COMMAND [ARG...]` | none | A fork's own commands or scripts, run in order by the PersonalSteps step; `admin` lines with sudo |
+| [`bootstrap.conf`](../../configuration.md#bootstrapconf) | `[PersonalSteps]` `[admin] [interactive] COMMAND [ARG...]` | none | A fork's own commands or scripts, run in order by the PersonalSteps step; `admin` lines with sudo, `interactive` lines on the terminal itself |
 | [`ai-profiles.conf`](../../configuration.md#ai-profilesconf) | `[Profile]`, `host NAME PROFILE`, `default PROFILE` | none: profiles are off | Whether this Mac runs an AI profile: with one active, the AiProfileInit step runs `Initialize-AiProfile`, or, with the step off, the run warns once naming it (quiet in a `--only` run); without one the step warns and does nothing |
 | [`ai-harnesses.conf`](../../configuration.md#ai-artifactsconf-and-ai-harnessesconf) | `rules file managed-settings.json +managed-settings PATH` | `/Library/Application Support/ClaudeCode/managed-settings.json` (`claude-code`) | The folder whose `ai-profile.switch` is read: the profile [Switch-AiProfile](../ai/Switch-AiProfile.md) set wins over the host and default lines |
 | [`git.conf`](../../configuration.md#files) | `name NAME`, `email ADDRESS` | none | The global git identity the GitIdentity step sets when it is unset (else from `Git/.gitconfig`); `Bootstrap --only GitIdentity` also replaces a set one that differs |
@@ -57,7 +57,7 @@ from the sections of `bootstrap.conf`.
     - Default: automatic checks and automatic downloads on.
     - More detail: [`bootstrap.conf`](../../configuration.md#bootstrapconf)
 7. Does your fork have steps of its own?
-    - Options: one `[admin] COMMAND [ARG...]` line per step in `[PersonalSteps]`: an absolute path, run in its own folder (`$DEV/MyRepo/install.sh deploy`), a Foundation command or any command on PATH, split into words with no shell (no quoting, pipes or `&&`); `$NAME` and `~` words are expanded; `admin` runs the line with sudo under the run's one password prompt (for an installer's machine-wide subcommand, as its own line); `@TYPE` limits a line to a machine type. Every line reruns on every Bootstrap, so keep each safe to rerun; for a recurring run, add a `startup.conf` task instead. A script in another repository needs the RepositoryUpdate step on (or the clone already there).
+    - Options: one `[admin] [interactive] COMMAND [ARG...]` line per step in `[PersonalSteps]`: an absolute path, run in its own folder (`$DEV/MyRepo/install.sh deploy`), a Foundation command or any command on PATH, split into words with no shell (no quoting, pipes or `&&`); `$NAME` and `~` words are expanded; `admin` runs the line with sudo under the run's one password prompt (for an installer's machine-wide subcommand, as its own line); `interactive` gives a command that needs the terminal to ask something the terminal itself, its output then in no log; `@TYPE` limits a line to a machine type. Every line reruns on every Bootstrap, so keep each safe to rerun; for a recurring run, add a `startup.conf` task instead. A script in another repository needs the RepositoryUpdate step on (or the clone already there).
     - Default: none; the PersonalSteps step warns that nothing is configured.
     - More detail: [`bootstrap.conf`](../../configuration.md#bootstrapconf)
 8. Which git identity should the GitIdentity step restore, and which machine type is this Mac?
@@ -168,6 +168,11 @@ An unknown bare command is skipped with a warning; a relative path, a missing sc
 line fail the step without stopping the others. An `admin` line makes the run ask for the password
 once; refused, the line is skipped and the run ends with status 1. Write `admin`, never `sudo`: a
 line that starts with `sudo` is refused.
+
+What a line prints goes into the session log and the transcript. A command that checks for a
+terminal before it asks something, or draws a menu, needs `interactive` in front
+(`interactive $DEV/MyRepo/setup.sh`): it then gets the terminal itself, and its output is in no
+log.
 
 ## Step 5: Check the configuration
 

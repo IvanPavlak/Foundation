@@ -44,12 +44,12 @@ done
 
 TOS_HINT="accept the Anaconda Terms of Service once with: conda tos accept --override-channels --channel https://repo.anaconda.com/pkgs/main --channel https://repo.anaconda.com/pkgs/r"
 
-# Runs a conda command with its output on the terminal; a refusal over the Terms of Service gets
+# Runs a conda command with its output on the terminal and in the session log; a refusal over the Terms of Service gets
 # the hint to accept them. Usage: run_conda ARGS...
 run_conda() {
 	local output status
 	output=$(mktemp "${TMPDIR:-/tmp}/conda.XXXXXX") || return 1
-	conda "$@" 2>&1 | tee "$output"
+	log_command conda "$@" 2>&1 | tee "$output"
 	status=${PIPESTATUS[0]}
 	if [ "$status" -ne 0 ] && grep -qi 'terms of service' "$output"; then
 		log_warning "conda refused a channel whose Terms of Service are not accepted - $TOS_HINT"

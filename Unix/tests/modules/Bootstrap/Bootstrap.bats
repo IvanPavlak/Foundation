@@ -204,15 +204,15 @@ setup() {
 	conf "repository-scope All" "@Laptop repository-scope private, Work"
 	FOUNDATION_MACHINE_TYPE=Work run "${BASH:-bash}" "$cmd" --only RepositoryUpdate
 	[ "$status" -eq 0 ]
-	[ "$(calls cmd)" = "cmd Update-Repositories --all" ]
+	[ "$(calls cmd)" = "cmd Update-Repositories --all --quiet" ]
 	: >"$BATS_TEST_TMPDIR/tool.log"
 	FOUNDATION_MACHINE_TYPE=Laptop run "${BASH:-bash}" "$cmd" --only RepositoryUpdate
 	[ "$status" -eq 0 ]
-	[ "$(calls cmd)" = "cmd Update-Repositories --group Private Work" ]
+	[ "$(calls cmd)" = "cmd Update-Repositories --group Private Work --quiet" ]
 	: >"$BATS_TEST_TMPDIR/tool.log"
 	conf
 	run "${BASH:-bash}" "$cmd" --only RepositoryUpdate
-	[ "$(calls cmd)" = "cmd Update-Repositories --all" ]
+	[ "$(calls cmd)" = "cmd Update-Repositories --all --quiet" ]
 }
 
 @test "RepositoryUpdate takes group names only: a repository name or a typo updates nothing and fails the step" {
@@ -286,6 +286,41 @@ personal_script() {
 	run "${BASH:-bash}" "$cmd" --only PersonalSteps </dev/null
 	[ "$status" -eq 0 ]
 	[ -f "$BATS_TEST_TMPDIR/after.sh.out" ]
+}
+
+@test "PersonalSteps: a line's output reaches the session log, an interactive line gets the terminal instead" {
+	export FOUNDATION_LOG_FILE=$BATS_TEST_TMPDIR/session.log MY_ROOT=$BATS_TEST_TMPDIR/dev
+	: >"$FOUNDATION_LOG_FILE"
+	mkdir -p "$MY_ROOT"
+	printf '#!/bin/sh\nread -r answer\necho "$1 says $answer"\n' >"$MY_ROOT/ask.sh"
+	chmod +x "$MY_ROOT/ask.sh"
+	conf "[PersonalSteps]" '$MY_ROOT/ask.sh plain' 'interactive $MY_ROOT/ask.sh asking' interactive
+	echo typed >"$BATS_TEST_TMPDIR/tty"
+	FOUNDATION_TTY=$BATS_TEST_TMPDIR/tty run "${BASH:-bash}" "$cmd" --only PersonalSteps <<<piped
+	[ "$status" -ne 0 ]
+	[[ $output == *"Personal step [interactive] names no command"* ]]
+	grep -qx 'plain says piped' "$FOUNDATION_LOG_FILE"
+	[[ $output == *"plain says piped"* ]]
+	grep -qx 'asking says typed' "$BATS_TEST_TMPDIR/tty"
+	[[ $output != *"asking says"* ]]
+	! grep -q '^asking says' "$FOUNDATION_LOG_FILE" || false
+	# Without a terminal the line runs like any other.
+	conf "[PersonalSteps]" 'interactive $MY_ROOT/ask.sh asking'
+	run "${BASH:-bash}" "$cmd" --only PersonalSteps <<<piped
+	[ "$status" -eq 0 ]
+	grep -qx 'asking says piped' "$FOUNDATION_LOG_FILE"
+	run "${BASH:-bash}" "$cmd" --only PersonalSteps --dry-run
+	[[ $output == *"would run: $MY_ROOT/ask.sh asking (interactive)"* ]]
+}
+
+@test "the inline steps' tools write into the session log" {
+	export FOUNDATION_LOG_FILE=$BATS_TEST_TMPDIR/session.log
+	: >"$FOUNDATION_LOG_FILE"
+	stub_tool brew 'case "$1" in --prefix) echo "$BREW_PREFIX" ;; bundle) echo "Installing jq" ;; esac'
+	conf "[Packages]" "brewfile $brewfile"
+	run "${BASH:-bash}" "$cmd" --only Packages
+	[[ $output == *"Installing jq"* ]]
+	[ "$(grep -cx 'Installing jq' "$FOUNDATION_LOG_FILE")" -eq 1 ]
 }
 
 @test "AiProfileInit is off by default: with an AI profile active the run warns and names Initialize-AiProfile; --only stays quiet" {

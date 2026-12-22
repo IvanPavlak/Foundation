@@ -65,7 +65,7 @@ if [ "$dry" -eq 1 ]; then
 fi
 
 log_step "${command[*]}"
-if "${command[@]}"; then
+if log_command "${command[@]}"; then
 	log_success "$done_text"
 else
 	log_error "${command[*]} failed"

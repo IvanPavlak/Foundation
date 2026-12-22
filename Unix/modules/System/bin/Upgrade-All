@@ -15,7 +15,8 @@
 # `mas outdated` lists an app; without mas it is skipped with a warning. MacOS installs pending
 # system updates with `softwareupdate` (administrator password too); it runs only when named,
 # because it may restart the Mac. An unknown manager or flag is an error before anything runs.
-# `Upgrade-All Homebrew,AppStore` names two managers.
+# `Upgrade-All Homebrew,AppStore` names two managers. What the managers print goes into the session
+# log too, so they print to a pipe: brew keeps its colours and leaves out its progress bars.
 # Windows-style names: --package-manager (-PackageManager) is accepted and ignored: the names
 # after it are managers.
 _foundation=${BASH_SOURCE[0]}
@@ -48,6 +49,9 @@ for manager in "${managers[@]}"; do
 	esac
 done
 
+# brew colours a pipe only when told to.
+! log_use_color 1 || export HOMEBREW_COLOR=1
+
 failures=0
 for manager in "${managers[@]}"; do
 	case $(foundation_lower "$manager") in
@@ -62,7 +66,7 @@ for manager in "${managers[@]}"; do
 				failures=$((failures + 1))
 				continue
 			fi
-			brew update && brew upgrade || failures=$((failures + 1))
+			log_command brew update && log_command brew upgrade || failures=$((failures + 1))
 			;;
 		appstore | mas)
 			if ! command -v mas >/dev/null 2>&1; then
@@ -79,12 +83,12 @@ for manager in "${managers[@]}"; do
 				log_step "Every App Store app is up to date"
 				continue
 			fi
-			printf '%s\n' "$outdated" | sed 's/^/  /'
-			sudo mas upgrade || failures=$((failures + 1))
+			log_command sed 's/^/  /' <<<"$outdated"
+			log_command sudo mas upgrade || failures=$((failures + 1))
 			;;
 		macos | softwareupdate)
 			log_title "Upgrading macOS"
-			sudo softwareupdate --install --all || failures=$((failures + 1))
+			log_command sudo softwareupdate --install --all || failures=$((failures + 1))
 			;;
 	esac
 done

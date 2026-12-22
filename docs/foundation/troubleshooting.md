@@ -1,7 +1,7 @@
 # Troubleshooting on a Mac
 
 Common problems of Foundation on a Mac, by area, each with its fix. Every command also writes a
-session log (`Get-LogPath` prints the newest, `Get-LogPath --errors` the error log), and a
+session log, with what the package tools of `Upgrade-All` and Bootstrap printed (`Get-LogPath` prints the newest, `Get-LogPath --errors` the error log), and a
 `Bootstrap` run keeps a transcript in `~/Desktop/BootstrapLog_<yyyy-MM-dd_HH-mm-ss>.log`: start
 there when a message scrolled away.
 
