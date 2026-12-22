@@ -13,7 +13,7 @@ Creates the Conda environments of `conda-environments.conf` from their `.yml` fi
 | ---- | ---- | -------------- | ---------------- |
 | [`conda-environments.conf`](../../configuration.md#dotnetconf-and-conda-environmentsconf) | `directory PATH` | `Conda/Environments/macOS` | The folder of the environment files; a relative path starts at the repository root |
 | [`conda-environments.conf`](../../configuration.md#dotnetconf-and-conda-environmentsconf) | `env NAME` | none: every `.yml` file in the folder | An environment to create from `NAME.yml` in that folder, named after the file |
-| [`conda-environments.conf`](../../configuration.md#dotnetconf-and-conda-environmentsconf) | `update-base on\|off` | `off` | Whether conda in the base environment is updated from the defaults channel first, on a run without NAME arguments only |
+| [`conda-environments.conf`](../../configuration.md#dotnetconf-and-conda-environmentsconf) | `update-base on\|off` | `off` | Whether conda in the base environment is first updated to the newest version of the defaults channel, on a run without NAME arguments only |
 
 ## Decisions
 
@@ -26,7 +26,7 @@ Creates the Conda environments of `conda-environments.conf` from their `.yml` fi
     - Default: without `env` lines, every `.yml` file in the folder.
     - More detail: [`conda-environments.conf`](../../configuration.md#dotnetconf-and-conda-environmentsconf)
 3. Should conda itself be updated first?
-    - Options: `update-base on` or `update-base off`. On needs the Terms of Service of the defaults channel accepted once (`conda tos accept`).
+    - Options: `update-base on` or `update-base off`. On needs the Terms of Service of the defaults channel accepted once (`conda tos accept`). A base that cannot reach the newest version, for example because its Python is too old for it, is reported as a failure at every run.
     - Default: off.
     - More detail: [`conda-environments.conf`](../../configuration.md#dotnetconf-and-conda-environmentsconf)
 

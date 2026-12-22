@@ -10,10 +10,11 @@
 # each from its NAME.yml in the folder whether or not an env line names it; a name without a
 # file is an error and the others still run. The environment is named after its file, and one
 # that already exists is left alone; --recreate removes it (conda env remove) and creates it
-# again. `update-base on` first updates conda in the base environment (the defaults channel
-# needs its Terms of Service accepted), only on a run without NAME arguments. Without conda on
-# PATH it does nothing. --list shows each file and whether its environment exists; --dry-run
-# prints the conda commands; neither changes anything.
+# again. `update-base on` first updates conda in the base environment to the newest version
+# offered (the defaults channel needs its Terms of Service accepted), only on a run without NAME
+# arguments; a base that does not reach it is a failure, and the environments are still created.
+# Without conda on PATH it does nothing. --list shows each file and whether its environment
+# exists; --dry-run prints the conda commands; neither changes anything.
 _foundation=${BASH_SOURCE[0]}
 while [ -L "$_foundation" ]; do
 	_link=$(readlink "$_foundation")
@@ -44,6 +45,12 @@ done
 
 TOS_HINT="accept the Anaconda Terms of Service once with: conda tos accept --override-channels --channel https://repo.anaconda.com/pkgs/main --channel https://repo.anaconda.com/pkgs/r"
 
+# Prints the hint to accept the Terms of Service when the conda output on stdin is a refusal over them.
+hint_terms() {
+	grep -qi 'terms of service' || return 0
+	log_warning "conda refused a channel whose Terms of Service are not accepted - $TOS_HINT"
+}
+
 # Runs a conda command with its output on the terminal and in the session log; a refusal over the Terms of Service gets
 # the hint to accept them. Usage: run_conda ARGS...
 run_conda() {
@@ -51,11 +58,62 @@ run_conda() {
 	output=$(mktemp "${TMPDIR:-/tmp}/conda.XXXXXX") || return 1
 	log_command conda "$@" 2>&1 | tee "$output"
 	status=${PIPESTATUS[0]}
-	if [ "$status" -ne 0 ] && grep -qi 'terms of service' "$output"; then
-		log_warning "conda refused a channel whose Terms of Service are not accepted - $TOS_HINT"
-	fi
+	[ "$status" -eq 0 ] || hint_terms <"$output"
 	rm -f "$output"
 	return "$status"
+}
+
+# The versions on stdin that are plain numbers, the highest one only (26.11 is higher than 26.9).
+highest_version() {
+	grep -E '^[0-9]+(\.[0-9]+)+$' | sort -t . -k 1,1n -k 2,2n -k 3,3n -k 4,4n | tail -n 1
+}
+
+# The version of the conda in base, nothing when it cannot be read.
+installed_conda() { conda --version 2>/dev/null | awk '$1 == "conda" { print $2 }' | highest_version; }
+
+# Updates conda in base to the newest version the channels offer, asked for by number: `conda update`
+# can answer that everything is installed, with status 0, while a newer version exists. The version
+# read afterwards decides, not a status: fails when base does not have the newest one, or when a
+# version cannot be read. In a dry run it reads the versions and prints the install.
+update_conda_base() {
+	local installed found newest
+	installed=$(installed_conda)
+	if [ -z "$installed" ]; then
+		log_warning "Could not read the installed conda version - conda not updated!"
+		return 1
+	fi
+	# No input: a question conda asks here (its Terms of Service) would wait unseen in the captured output.
+	if ! found=$(conda search -c defaults conda 2>&1 </dev/null); then
+		printf '%s\n' "$found"
+		hint_terms <<<"$found"
+		log_warning "Could not find the newest conda version - conda not updated!"
+		return 1
+	fi
+	newest=$(awk '$1 == "conda" { print $2 }' <<<"$found" | highest_version)
+	if [ -z "$newest" ]; then
+		log_warning "Could not find the newest conda version - conda not updated!"
+		return 1
+	fi
+	if [ "$(printf '%s\n' "$installed" "$newest" | highest_version)" = "$installed" ]; then
+		log_success "conda is already the newest version => $installed"
+		return 0
+	fi
+	if [ "$dry" -eq 1 ]; then
+		printf '  conda install -n base -c defaults conda=%s -y\n' "$newest"
+		return 0
+	fi
+	log_step "Updating conda $installed => $newest"
+	if ! run_conda install -n base -c defaults "conda=$newest" -y; then
+		log_warning "conda $newest could not be installed in base, trying conda update!"
+		run_conda update -n base -c defaults conda -y
+	fi
+	installed=$(installed_conda)
+	if [ -n "$installed" ] && [ "$(printf '%s\n' "$installed" "$newest" | highest_version)" = "$installed" ]; then
+		log_success "Updated conda => $installed"
+		return 0
+	fi
+	log_warning "conda in base is ${installed:-unreadable}, the newest is $newest!"
+	return 1
 }
 
 config=$(conf_path conda-environments.conf) || foundation_die "Missing Unix/config/conda-environments.conf"
@@ -135,12 +193,7 @@ fi
 
 # The base update runs only on a run over every environment, and only when configured.
 if [ "$update_base" = on ] && [ ${#requested[@]} -eq 0 ]; then
-	if [ "$dry" -eq 1 ]; then
-		printf '  conda update -n base -c defaults conda -y\n'
-	elif ! run_conda update -n base -c defaults conda -y; then
-		log_warning "conda update of the base environment failed"
-		failures=$((failures + 1))
-	fi
+	update_conda_base || failures=$((failures + 1))
 fi
 
 created=0

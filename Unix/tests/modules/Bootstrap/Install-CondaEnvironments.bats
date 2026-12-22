@@ -1,9 +1,12 @@
 #!/usr/bin/env bats
 # Install-CondaEnvironments against a stand-in for conda (its environments come from
-# $CONDA_ENVS, a create or update fails when $CONDA_FAIL is set and prints $CONDA_FAIL) with
+# $CONDA_ENVS, its installed version from the file $CONDA_VERSION_FILE, the versions it offers from
+# $CONDA_OFFERS; the subcommands in $CONDA_FAIL_ON, every changing one without it, fail when
+# $CONDA_FAIL is set and print it; an install moves the version unless $CONDA_STUCK is set, an update moves it to $CONDA_UPDATE_TO) with
 # environment files in the test folder: only missing environments are created and named after
 # their file, env lines select files, NAME arguments replace them, --recreate removes and creates
-# again, update-base is opt-in and skipped with NAME arguments, a Terms of Service refusal gets the
+# again, update-base is opt-in and skipped with NAME arguments, asks for the newest version by number
+# and trusts only the version read afterwards, a Terms of Service refusal gets the
 # hint, --list and --dry-run create nothing, a missing folder is skipped, no conda is skipped with
 # a warning (hide_tool keeps the real conda out of reach).
 
@@ -17,7 +20,27 @@ setup() {
 	printf 'name: One\n' >"$envs/One.yml"
 	printf 'name: Two\n' >"$envs/Two.yml"
 	export CONDA_ENVS=''
-	stub_tool conda 'case "$1 $2" in "env list") printf "# conda environments:\n#\nbase                 /opt/conda\n%s\n" "$CONDA_ENVS" ;; *) [ -z "$CONDA_FAIL" ] || { echo "$CONDA_FAIL"; exit 1; } ;; esac'
+	export CONDA_VERSION_FILE=$BATS_TEST_TMPDIR/conda-version CONDA_OFFERS='25.1.1 26.9.0 26.11.0'
+	echo 25.1.1 >"$CONDA_VERSION_FILE"
+	stub_tool conda 'fail() { case " ${CONDA_FAIL_ON:-env install update} " in *" $1 "*) [ -z "$CONDA_FAIL" ] || { echo "$CONDA_FAIL"; exit 1; } ;; esac; }
+case "$1 $2" in
+	"--version "*) echo "conda $(cat "$CONDA_VERSION_FILE")" ;;
+	"env list") printf "# conda environments:\n#\nbase                 /opt/conda\n%s\n" "$CONDA_ENVS" ;;
+	"search "*)
+		fail search
+		printf "Loading channels: done\n# Name                       Version           Build  Channel\n"
+		for offer in $CONDA_OFFERS; do printf "conda  %s  py312_0  pkgs/main\n" "$offer"; done
+		;;
+	"install "*)
+		fail install
+		[ -n "$CONDA_STUCK" ] || echo "${6#conda=}" >"$CONDA_VERSION_FILE"
+		;;
+	"update "*)
+		fail update
+		[ -z "$CONDA_UPDATE_TO" ] || echo "$CONDA_UPDATE_TO" >"$CONDA_VERSION_FILE"
+		;;
+	*) fail "$1" ;;
+esac'
 	[ "$(command -v conda)" = "$BATS_TEST_TMPDIR/tools/conda" ] || {
 		echo "stub guard: conda resolves to $(command -v conda)" >&2
 		return 1
@@ -26,7 +49,7 @@ setup() {
 }
 
 conf() { printf '%s\n' "$@" >"$FOUNDATION_CONFIG_DIR/conda-environments.conf"; }
-changes() { grep -E '^conda (env create|env remove|update)' "$BATS_TEST_TMPDIR/tool.log" 2>/dev/null || true; }
+changes() { grep -E '^conda (env create|env remove|install|update)' "$BATS_TEST_TMPDIR/tool.log" 2>/dev/null || true; }
 
 @test "without env lines every file is created, an existing environment is left alone" {
 	conf "directory $envs"
@@ -58,7 +81,70 @@ changes() { grep -E '^conda (env create|env remove|update)' "$BATS_TEST_TMPDIR/t
 	rm -f "$BATS_TEST_TMPDIR/tool.log"
 	conf "directory $envs" "env One" "update-base on"
 	run "${BASH:-bash}" "$cmd"
-	[ "$(changes)" = $'conda update -n base -c defaults conda -y\nconda env create -n One -f '"$envs/One.yml" ]
+	[ "$status" -eq 0 ]
+	[ "$(changes)" = $'conda install -n base -c defaults conda=26.11.0 -y\nconda env create -n One -f '"$envs/One.yml" ]
+	[[ $output == *"Updated conda => 26.11.0"* ]]
+}
+
+@test "update-base on installs nothing when base has the newest conda or a newer one" {
+	conf "directory $envs" "env One" "update-base on"
+	for version in 26.11.0 26.12.1; do
+		rm -f "$BATS_TEST_TMPDIR/tool.log"
+		echo "$version" >"$CONDA_VERSION_FILE"
+		run "${BASH:-bash}" "$cmd"
+		[ "$status" -eq 0 ]
+		[[ $output == *"already the newest version => $version"* ]]
+		[ "$(changes)" = "conda env create -n One -f $envs/One.yml" ]
+	done
+}
+
+@test "update-base on leaves out an offered version that is not plain numbers" {
+	conf "directory $envs" "env One" "update-base on"
+	CONDA_OFFERS='26.9.0 27.1.0rc1' run "${BASH:-bash}" "$cmd"
+	[ "$status" -eq 0 ]
+	[[ $(changes) == *"conda=26.9.0 -y"* ]]
+}
+
+@test "a conda install that fails falls back to conda update, and a base left behind fails the run" {
+	conf "directory $envs" "env One" "update-base on"
+	CONDA_FAIL='pin on python' CONDA_FAIL_ON=install run "${BASH:-bash}" "$cmd"
+	[ "$status" -ne 0 ]
+	[[ $output == *"conda in base is 25.1.1, the newest is 26.11.0"* ]]
+	[ "$(changes)" = $'conda install -n base -c defaults conda=26.11.0 -y\nconda update -n base -c defaults conda -y\nconda env create -n One -f '"$envs/One.yml" ]
+}
+
+@test "a conda update that reaches the newest version after a failed install is a success" {
+	conf "directory $envs" "env One" "update-base on"
+	CONDA_FAIL='connection lost' CONDA_FAIL_ON=install CONDA_UPDATE_TO=26.11.0 run "${BASH:-bash}" "$cmd"
+	[ "$status" -eq 0 ]
+	[[ $output == *"Updated conda => 26.11.0"* ]]
+}
+
+@test "a conda install that succeeds without moving the version fails the run" {
+	conf "directory $envs" "env One" "update-base on"
+	CONDA_STUCK=1 run "${BASH:-bash}" "$cmd"
+	[ "$status" -ne 0 ]
+	[[ $output == *"conda in base is 25.1.1, the newest is 26.11.0"* ]]
+	[ "$(changes)" = $'conda install -n base -c defaults conda=26.11.0 -y\nconda env create -n One -f '"$envs/One.yml" ]
+}
+
+@test "a conda version that cannot be read updates nothing and fails the run, the environments are still created" {
+	conf "directory $envs" "env One" "update-base on"
+	CONDA_FAIL='CondaToSNonInteractiveError: Terms of Service have not been accepted' CONDA_FAIL_ON=search run "${BASH:-bash}" "$cmd"
+	[ "$status" -ne 0 ]
+	[[ $output == *"conda tos accept"*"Could not find the newest conda version"* ]]
+	[ "$(changes)" = "conda env create -n One -f $envs/One.yml" ]
+	rm -f "$BATS_TEST_TMPDIR/tool.log"
+	CONDA_OFFERS='' run "${BASH:-bash}" "$cmd"
+	[ "$status" -ne 0 ]
+	[[ $output == *"Could not find the newest conda version"* ]]
+	[ "$(changes)" = "conda env create -n One -f $envs/One.yml" ]
+	rm -f "$BATS_TEST_TMPDIR/tool.log"
+	echo broken >"$CONDA_VERSION_FILE"
+	run "${BASH:-bash}" "$cmd"
+	[ "$status" -ne 0 ]
+	[[ $output == *"Could not read the installed conda version"* ]]
+	[ "$(changes)" = "conda env create -n One -f $envs/One.yml" ]
 }
 
 @test "NAME arguments take only those files, in any case, whatever the env lines say" {
@@ -115,7 +201,8 @@ changes() { grep -E '^conda (env create|env remove|update)' "$BATS_TEST_TMPDIR/t
 	[[ $output == *"One"*"exists"* ]]
 	[[ $output == *"Two"*"missing"* ]]
 	run "${BASH:-bash}" "$cmd" --dry-run
-	[[ $output == *"conda update -n base -c defaults conda -y"* ]]
+	[ "$status" -eq 0 ]
+	[[ $output == *"conda install -n base -c defaults conda=26.11.0 -y"* ]]
 	[[ $output == *"conda env create -n Two -f $envs/Two.yml"* ]]
 	[ -z "$(changes)" ]
 }
