@@ -18,6 +18,10 @@ bootstrap_sandbox() {
 			"$name" "$BATS_TEST_TMPDIR" "$name" >"$BOOTSTRAP_COMMAND_DIR/$name"
 		chmod +x "$BOOTSTRAP_COMMAND_DIR/$name"
 	done
+	# Not a step: logged as `manual`, so `calls cmd` stays the list of the steps' commands.
+	printf '#!/bin/sh\necho "manual Show-ManualApps $*" >>"%s/tool.log"\necho "manual apps reminder"\nexit "${MANUAL_STATUS:-0}"\n' \
+		"$BATS_TEST_TMPDIR" >"$BOOTSTRAP_COMMAND_DIR/Show-ManualApps"
+	chmod +x "$BOOTSTRAP_COMMAND_DIR/Show-ManualApps"
 	printf '#!/bin/sh\necho "GNU bash, version 5.3"\n' >"$BATS_TEST_TMPDIR/prefix/bin/bash"
 	chmod +x "$BATS_TEST_TMPDIR/prefix/bin/bash"
 	export BREW_PREFIX=$BATS_TEST_TMPDIR/prefix

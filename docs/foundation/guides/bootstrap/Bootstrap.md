@@ -93,7 +93,9 @@ The steps that run a command read that command's own file; their pages hold thos
 [Configure-NuGetConfig](Configure-NuGetConfig.md) (NuGetConfig),
 [Configure-NpmConfig](Configure-NpmConfig.md) (NpmConfig),
 [Configure-DockerDesktop](Configure-DockerDesktop.md) (DockerDesktop) and
-[Initialize-Configuration](Initialize-Configuration.md) (InitializeConfiguration).
+[Initialize-Configuration](Initialize-Configuration.md) (InitializeConfiguration). The apps to install
+by hand that a run names before its summary are on the
+[Show-ManualApps](../application/Show-ManualApps.md) page.
 
 ## Steps Overview
 

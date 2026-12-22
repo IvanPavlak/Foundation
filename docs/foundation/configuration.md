@@ -90,6 +90,7 @@ takes `@TYPE`. What the base files ship:
 | `ai-harnesses.conf` | the inactive catalogue: `claude-code`, `codex`, `gemini-cli`, `copilot` | a section of its own for another app, or one replacing a base harness |
 | `ai-marketplaces.conf`, `wake-on-lan.conf`, `pdfs.conf` | a commented example, no entries | its marketplaces and `[plugin:NAME]` sections, machines and PDF groups |
 | `package-pins.conf` | the line kind and a commented example, no pin | its `brew FORMULA` lines |
+| `manual-apps.conf` | the line kind and a commented example, no app | its `app` lines |
 | `ai-mcp-servers.conf` | the line kinds and a commented example; no `deploy` line, no server | its `deploy` line and servers |
 | `greeting.conf` | the clear and fastfetch settings, onefetch off with no arguments, separator or colors (WinuX's base), no `image-logo` (every machine type shows the text logo of its fastfetch config) | its `@TYPE image-logo` lines; `onefetch on` with its arguments, separator and colors |
 | `spinners.conf` | the 19 styles of WinuX's base verbatim, plus Bounce | styles it changes |
@@ -138,6 +139,7 @@ layout file in the set (and the set folder when it is missing, as on Windows).
 | `power.conf` | `PowerPlans`, `PowerButtonActions` | Set-PowerSettings |
 | `dock.conf` | `TaskbarConfiguration` | Set-DockPins |
 | `login-items.conf` | `LoginItems` | Set-LoginItems |
+| `manual-apps.conf` | `ManualApps` (`Url`, then `DetectionPath`; an app is found by its path here, so `Name` and `InstalledName` have no line; `Machine` is `@TYPE`) | Show-ManualApps (at the end of Bootstrap) |
 | `dotnet.conf` | `DotnetEFVersion`, `MachineSpecificPaths.NuGetConfig`, `DotnetProjectsSearchPath`, the .NET 6 SDK of `WinGetApps.local.csv` | Install-DotnetEf, Install-DotnetSdks (`sdk-channel`), Configure-NuGetConfig, Determine-DotnetDependencies |
 | `npm.conf` | `PathTemplates.NpmConfig`, `NpmRegistries` | Configure-NpmConfig |
 | `conda-environments.conf` | `BootstrapConfig.DataFiles.CondaEnvironments`, `CondaUpdateBase` | Install-CondaEnvironments |
@@ -749,6 +751,21 @@ skipped and the run fails.
 Homebrew pins the installed version: it cannot install an arbitrary one as winget can, and casks
 cannot be pinned. The first field names the package manager, so a manager that can pin joins with a
 line kind of its own. The base ships no pin; `-brew FORMULA` in the overlay takes a base line back.
+
+### manual-apps.conf
+
+```
+app https://example.com/download /Applications/MyVpn.app
+@Work app https://example.com/tools /Applications/My Work App.app
+```
+
+The apps no package manager carries, the `ManualApps` list of Windows. `app URL PATH` holds the link
+to get the app from and the file or folder that exists once it is installed, usually its bundle in
+`/Applications`; a PATH may contain spaces, and `~`, `$NAME` and `$DEV` are expanded. The app is
+named after the last part of PATH, without `.app`. Show-ManualApps, which Bootstrap runs at the end,
+names each one that is missing with its link and never installs anything; a line it cannot read is
+reported and skipped. The base ships none; yours go in `manual-apps.local.conf`. See the
+[Show-ManualApps guide](guides/application/Show-ManualApps.md).
 
 ### dotnet.conf and conda-environments.conf
 

@@ -55,6 +55,7 @@ It is also model-invoked, so "configure Foundation on this Mac with me" or "add 
     | `machines.conf` | `HostnameToMachineType`, `BasePaths` |
     | `startup.conf` | `Startup.Tasks`, `Startup.Conditions`, `Startup.FailureReport` |
     | `login-items.conf` | `LoginItems` (`item PATH` is `Path` to the app's executable; `hidden` has no Windows key, it is the app's own switch in `Arguments`; an `@TYPE` line is the entry's `Machine` scope) |
+    | `manual-apps.conf` | `ManualApps` (`URL` is `Url`; Windows needs a `Name`, and finds the app by `InstalledName` or `DetectionPath`, not by the Mac's PATH; an `@TYPE` line is the entry's `Machine` scope) |
     | `wake-on-lan.conf`, `pdfs.conf`, `obsidian.conf` | `WakeOnLanConfig`, `AcrobatPdfGroups`, `Obsidian` |
     | `Unix/Brewfile.local` | the app-list overlays (`*.local.csv`), for a package Windows has a winget, Scoop or Chocolatey id for |
 
@@ -114,7 +115,7 @@ Files that others refer to come first, so a reference is never written before it
 | 6 | `vscode-folders.conf`, `vscode-workspaces.conf` | What `Open-VSCode` opens for a project |
 | 7 | `zones.conf`, `layouts/<Type>/` | Zone sets, then where each window of a workspace goes |
 | 8 | `workspace-templates.conf`, `workspaces.conf` | Ties everything above together; a template stamps out sibling workspaces |
-| 9 | `bootstrap.conf`, then `Unix/Brewfile.local` with its `package-pins.conf` (the formulae Upgrade-All keeps where they are), and the files of the steps it turns on: `system-defaults.conf`, `power.conf`, `dock.conf`, `login-items.conf`, `dotnet.conf`, `conda-environments.conf` | Provisioning: which [Bootstrap](bootstrap.md) steps run on this Mac, then what each one sets |
+| 9 | `bootstrap.conf`, then `Unix/Brewfile.local` with its `package-pins.conf` (the formulae Upgrade-All keeps where they are), `manual-apps.conf` (the apps no package manager carries), and the files of the steps it turns on: `system-defaults.conf`, `power.conf`, `dock.conf`, `login-items.conf`, `dotnet.conf`, `conda-environments.conf` | Provisioning: which [Bootstrap](bootstrap.md) steps run on this Mac, then what each one sets |
 | 10 | The rest | Ask the Decisions of the guides that name each file (its header comment as a fallback): `obsidian`, `git` (`status-arguments`; the identity is Step 0's), `docker`, `theme`, `wallpapers`, `language`, `special-folders`, `greeting`, `kill-all`, `window`, `wake-on-lan`, `pdfs`, `dnd`, `ai-artifacts` (which harnesses this Mac deploys into, the vendored sources, `exclude` and `use` lines), `ai-profiles` (the profiles, their Plans and the repository policy of each: levels, the default level, no-CI merges; a Mac with both halves keeps it in step with `AiProfiles` of the Windows configuration), `ai-harnesses` (only an app the catalogue lacks), `ai-marketplaces`, `ai-mcp-servers` (the apps and the servers; never a token, only the variable holding it), `startup` (the tasks this Mac runs at sign-in or when a terminal opens: the repository update, a workspace; [Invoke-StartupTasks](guides/workflow/Invoke-StartupTasks.md)), `vscode-profiles`, `backups`, `logging`, `spinners`, `translate`, `transcript`, `external-tools` (ask before installing a missing tool, or never; a package for a tool the base does not list) |
 
 ## Decisions per file
@@ -245,6 +246,15 @@ Check: `Set-PowerSettings --list` (configured against current per source; a key 
 3. **Login items:** which apps start at login, and which of them hidden. A base item the user does not want is taken back with `-item PATH [hidden]`; one macOS already starts stays until the user removes it in System Settings > General > Login Items. Default: the current list.
 
 Check: `Set-DockPins --list` and `Set-LoginItems --list`.
+
+### manual-apps.conf
+
+`app URL PATH`, for an app neither Homebrew nor the App Store carries (one they carry belongs in `Unix/Brewfile.local`).
+
+1. **Which apps**, each with its download link and the path it installs to, usually `/Applications/<Name>.app` (check it when the app is installed, rule 3). Default: none.
+2. **One machine type only?** An `@TYPE` prefix. Default: every machine type.
+
+Check: `Show-ManualApps --all`.
 
 ### dotnet.conf and conda-environments.conf
 
