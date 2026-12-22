@@ -84,7 +84,7 @@ update_conda_base() {
 	fi
 	# No input: a question conda asks here (its Terms of Service) would wait unseen in the captured output.
 	if ! found=$(conda search -c defaults conda 2>&1 </dev/null); then
-		printf '%s\n' "$found"
+		log_command printf '%s\n' "$found"
 		hint_terms <<<"$found"
 		log_warning "Could not find the newest conda version - conda not updated!"
 		return 1

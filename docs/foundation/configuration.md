@@ -792,7 +792,7 @@ start at the repository root); without `env` lines every file there is created. 
 exports in `Conda/Environments` carry win-64 builds, so the macOS copies live in
 `Conda/Environments/macOS` and use `conda-forge` with `nodefaults`. conda 26 still checks the Terms of Service of the defaults channels it is
 configured with, even for such a file, so a fresh Mac needs `conda tos accept` once; a refused
-run prints the full command. `update-base on` first updates conda in base to the newest version offered (`conda install conda=<version>` from the defaults channel) and checks that it got there, on a run without NAME arguments only (the Windows `CondaUpdateBase`).
+run prints the full command. `update-base on` first updates conda in base to the newest version offered (`conda install conda=<version>`, from the configured channels and defaults) and checks that it got there, on a run without NAME arguments only (the Windows `CondaUpdateBase`).
 
 ### npm.conf
 

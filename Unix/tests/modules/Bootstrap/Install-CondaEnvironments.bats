@@ -1,14 +1,16 @@
 #!/usr/bin/env bats
-# Install-CondaEnvironments against a stand-in for conda (its environments come from
-# $CONDA_ENVS, its installed version from the file $CONDA_VERSION_FILE, the versions it offers from
-# $CONDA_OFFERS; the subcommands in $CONDA_FAIL_ON, every changing one without it, fail when
-# $CONDA_FAIL is set and print it; an install moves the version unless $CONDA_STUCK is set, an update moves it to $CONDA_UPDATE_TO) with
-# environment files in the test folder: only missing environments are created and named after
-# their file, env lines select files, NAME arguments replace them, --recreate removes and creates
-# again, update-base is opt-in and skipped with NAME arguments, asks for the newest version by number
-# and trusts only the version read afterwards, a Terms of Service refusal gets the
-# hint, --list and --dry-run create nothing, a missing folder is skipped, no conda is skipped with
-# a warning (hide_tool keeps the real conda out of reach).
+# Install-CondaEnvironments against a stand-in for conda with environment files in the test folder:
+# only missing environments are created and named after their file, env lines select files, NAME
+# arguments replace them, --recreate removes and creates again, update-base is opt-in and skipped
+# with NAME arguments, asks for the newest version by number and trusts only the version read
+# afterwards, the output of a failed search reaches the session log, a Terms of Service refusal
+# gets the hint, --list and --dry-run create nothing, a missing folder is skipped, no conda is
+# skipped with a warning (hide_tool keeps the real conda out of reach).
+#
+# The stand-in reads: $CONDA_ENVS, its environments; $CONDA_VERSION_FILE, the file with its
+# installed version; $CONDA_OFFERS, the versions it offers; $CONDA_FAIL, printed by the subcommands
+# of $CONDA_FAIL_ON (default: every changing one), which then fail; $CONDA_STUCK, set when an
+# install leaves the version alone; $CONDA_UPDATE_TO, the version an update moves to.
 
 load ../../helpers
 
@@ -145,6 +147,16 @@ changes() { grep -E '^conda (env create|env remove|install|update)' "$BATS_TEST_
 	[ "$status" -ne 0 ]
 	[[ $output == *"Could not read the installed conda version"* ]]
 	[ "$(changes)" = "conda env create -n One -f $envs/One.yml" ]
+}
+
+@test "the output of a failed conda search reaches the session log and the console" {
+	export FOUNDATION_LOG_FILE=$BATS_TEST_TMPDIR/session.log
+	: >"$FOUNDATION_LOG_FILE"
+	conf "directory $envs" "env One" "update-base on"
+	CONDA_FAIL='CondaHTTPError: HTTP 000 CONNECTION FAILED' CONDA_FAIL_ON=search run "${BASH:-bash}" "$cmd"
+	[ "$status" -ne 0 ]
+	[[ $output == *"CondaHTTPError: HTTP 000 CONNECTION FAILED"* ]]
+	grep -qx 'CondaHTTPError: HTTP 000 CONNECTION FAILED' "$FOUNDATION_LOG_FILE"
 }
 
 @test "NAME arguments take only those files, in any case, whatever the env lines say" {
