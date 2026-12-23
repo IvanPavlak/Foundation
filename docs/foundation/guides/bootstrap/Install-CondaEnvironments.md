@@ -26,7 +26,7 @@ Creates the Conda environments of `conda-environments.conf` from their `.yml` fi
     - Default: without `env` lines, every `.yml` file in the folder.
     - More detail: [`conda-environments.conf`](../../configuration.md#dotnetconf-and-conda-environmentsconf)
 3. Should conda itself be updated first?
-    - Options: `update-base on` or `update-base off`. On needs the Terms of Service of the defaults channel accepted once (`conda tos accept`). A base that cannot reach the newest version, for example because its Python is too old for it, is reported as a failure at every run.
+    - Options: `update-base on` or `update-base off`. On needs the Terms of Service of the defaults channel accepted; the command, and Bootstrap at its start, asks for that. A base that cannot reach the newest version, for example because its Python is too old for it, is reported as a failure at every run.
     - Default: off.
     - More detail: [`conda-environments.conf`](../../configuration.md#dotnetconf-and-conda-environmentsconf)
 

@@ -87,6 +87,16 @@
 #   Logout             ask to log out so keyboard and trackpad settings apply (off, interactive;
 #                      when off, a reminder is printed)
 #
+# Questions come first, so the rest of the run can be left alone: right after the password (and
+# after InitializeConfiguration, whose own questions open an initial run) Bootstrap asks what the
+# enabled steps need to know - the machine name, the Rosetta 2 licence, the conda Terms of Service,
+# the NuGet and npm tokens, and whether to log out at the end - and hands each step its answer. A
+# step that needs none asks none. A Foundation command of [PersonalSteps] joins in when its header
+# documents --ask-only (prints the answer on stdout, status 1 for none) and --answers (reads it from
+# stdin). A Yes to logging out is asked again when a step failed or was skipped. Without a terminal, and in a
+# dry run, nothing is asked here and every step decides on its own. Still asked later, because an
+# app or a sign-in has to exist first: Permissions, AiProfileInit and interactive personal lines.
+#
 # The administrator password is asked once, before the first step (or after InitializeConfiguration
 # when a step it turned on needs root), and only when an enabled step needs root; a refused
 # password skips the steps that cannot run without it. A failed step does not stop the run: the
@@ -328,6 +338,20 @@ step_homebrew_bash() {
 	fi
 }
 
+# The Brewfiles of the Packages step, one per line: the `brewfile` lines of [Packages], else the
+# two default ones.
+packages_brewfiles() {
+	local kind rest found=0
+	while read -r kind rest; do
+		[ "$kind" = brewfile ] || continue
+		rest=$(foundation_expand_path "$rest")
+		case $rest in /*) ;; *) rest=$DOTFILES_ROOT/$rest ;; esac
+		printf '%s\n' "$rest"
+		found=1
+	done < <(section Packages)
+	[ "$found" -eq 1 ] || printf '%s\n' "$FOUNDATION_UNIX/Brewfile" "$FOUNDATION_UNIX/Brewfile.local"
+}
+
 step_packages() {
 	local brew line kind type name rest brewfile id mas_skip failed=0 brewfiles=()
 	brew=$(brew_path) || {
@@ -340,11 +364,7 @@ step_packages() {
 		read -r kind rest <<<"$line"
 		read -r type name <<<"$rest"
 		case $kind in
-			brewfile)
-				rest=$(foundation_expand_path "$rest")
-				case $rest in /*) ;; *) rest=$DOTFILES_ROOT/$rest ;; esac
-				brewfiles+=("$rest")
-				;;
+			brewfile) ;;
 			trust)
 				if [ -z "$name" ]; then
 					log_warning "Incomplete [Packages] line, skipped => $line"
@@ -356,7 +376,7 @@ step_packages() {
 			*) log_warning "Unknown [Packages] line, skipped => $line" ;;
 		esac
 	done < <(section Packages)
-	[ ${#brewfiles[@]} -gt 0 ] || brewfiles=("$FOUNDATION_UNIX/Brewfile" "$FOUNDATION_UNIX/Brewfile.local")
+	while IFS= read -r brewfile; do brewfiles+=("$brewfile"); done < <(packages_brewfiles)
 	for brewfile in "${brewfiles[@]}"; do
 		[ -r "$brewfile" ] || continue
 		# `mas install` (what brew bundle runs) installs only apps this Apple ID already got, so a
@@ -602,6 +622,11 @@ step_software_update() {
 	return "$failed"
 }
 
+# The questions of the steps Bootstrap runs itself, asked at the start or in their step. Each
+# fails without a terminal and leaves the answer in REPLY.
+ask_rosetta() { ask_tty "Agree to Apple's software licence for Rosetta 2 (https://www.apple.com/legal/sla/)? [y/N] "; }
+rosetta_missing() { [ "$(uname -m)" = arm64 ] && ! arch -x86_64 /usr/bin/true 2>/dev/null; }
+
 step_rosetta() {
 	if [ "$(uname -m)" != arm64 ]; then
 		log_step "Not Apple silicon - Rosetta is not needed"
@@ -618,7 +643,9 @@ step_rosetta() {
 		act sudo softwareupdate --install-rosetta --agree-to-license
 		return 0
 	fi
-	if ! ask_tty "Agree to Apple's software licence for Rosetta 2 (https://www.apple.com/legal/sla/)? [y/N] "; then
+	if [ -n "${answers[Rosetta]+set}" ]; then
+		REPLY=${answers[Rosetta]}
+	elif ! ask_rosetta; then
 		log_warning "No terminal to ask on - install it with softwareupdate --install-rosetta"
 		return 1
 	fi
@@ -747,7 +774,11 @@ step_personal() {
 		else
 			log_step "Personal step => ${words[*]}$suffix"
 		fi
-		(personal_run "$dir" "$admin" "$interactive" "${words[@]}") {fd}<&- && continue
+		if [ "$admin$interactive" = 00 ] && [ -n "${answers[${words[*]}]+set}" ]; then
+			(command_run "${words[@]}" --answers) {fd}<&- < <(printf '%s\n' "${answers[${words[*]}]}") && continue
+		else
+			(personal_run "$dir" "$admin" "$interactive" "${words[@]}") {fd}<&- && continue
+		fi
 		log_error "Personal step [${words[*]}] failed"
 		failed=1
 	done
@@ -810,12 +841,108 @@ ai_profile_init_hint() {
 	log_warning "AI profile [$AI_PROFILE] sign-ins skipped - run Initialize-AiProfile once on this Mac, or opt in with step AiProfileInit on in bootstrap.local.conf"
 }
 
+# Questions first (Request-BootstrapAnswers): what the steps of this run need to know, asked once
+# before the first long step, into `answers` (a command with its arguments, or the name of an
+# inline step => the answer). A step without an answer there asks on its own, as when it runs by
+# itself. An answer may be a token: it stays in this shell and reaches its command through a pipe,
+# never on a command line, in the environment or in a log.
+declare -A answers=()
+questions_asked=0
+
+# Asks the question of a Foundation command, once per run. Usage: ask_command COMMAND [ARGS...]
+ask_command() {
+	local answer
+	[ -z "${answers[$*]+set}" ] || return 0
+	answer=$(command_run "$@" --ask-only) && answers[$*]=$answer
+	return 0
+}
+
+# Does this run have conda, or install it? Without either there are no terms to ask about.
+conda_expected() {
+	local brewfile
+	command -v conda >/dev/null 2>&1 && return 0
+	[ "$1" = on ] || return 1
+	while IFS= read -r brewfile; do
+		grep -qE '^[[:space:]]*cask "(miniconda|anaconda)"' "$brewfile" 2>/dev/null && return 0
+	done < <(packages_brewfiles)
+	return 1
+}
+
+# The [PersonalSteps] lines that are a Foundation command with a question of its own.
+ask_personal() {
+	local line words i flags lines
+	mapfile -t lines < <(section PersonalSteps)
+	for line in ${lines[@]+"${lines[@]}"}; do
+		read -r -a words <<<"$line"
+		[ ${#words[@]} -gt 0 ] && foundation_has_command "${words[0]}" || continue
+		flags=" $(foundation_command_flags "$(foundation_command_path "${words[0]}")" | paste -sd ' ' -) "
+		case $flags in *' --answers '*) ;; *) continue ;; esac
+		case $flags in *' --ask-only '*) ;; *) continue ;; esac
+		for i in "${!words[@]}"; do
+			case ${words[$i]} in *'$'* | \~ | \~/*) words[i]=$(foundation_expand_path "${words[$i]}") ;; esac
+		done
+		ask_command "${words[@]}"
+	done
+}
+
+ask_questions() {
+	local i title=0
+	local -A on=()
+	[ "$questions_asked" -eq 0 ] && [ "$dry" -eq 0 ] || return 0
+	questions_asked=1
+	foundation_has_terminal || return 0
+	for i in "${!names[@]}"; do
+		case ",${attributes[$i]}," in *,sudo,*) [ "$sudo_ok" -eq 1 ] || continue ;; esac
+		on[${names[$i]}]=${states[$i]}
+	done
+	[ "${on[Rosetta]-}" != on ] || rosetta_missing || on[Rosetta]=off
+	[ "${on[CondaEnvironments]-}" != on ] || conda_expected "${on[Packages]-}" || on[CondaEnvironments]=off
+	[ -n "$(section PersonalSteps)" ] || on[PersonalSteps]=off
+	for i in RenameMachine Rosetta CondaEnvironments NuGetConfig NpmConfig PersonalSteps Logout; do
+		[ "${on[$i]-}" = on ] || continue
+		if [ "$title" -eq 0 ]; then
+			title=1
+			log_title "Questions first"
+			log_step "What this run needs to know is asked now, the rest runs on its own"
+		fi
+		case $i in
+			RenameMachine) ask_command Rename-Machine ;;
+			Rosetta) ask_rosetta && answers[Rosetta]=$REPLY ;;
+			CondaEnvironments) ask_command Install-CondaEnvironments ;;
+			NuGetConfig) ask_command Configure-NuGetConfig ;;
+			NpmConfig) ask_command Configure-NpmConfig ;;
+			PersonalSteps) ask_personal ;;
+			Logout) ask_logout "when everything is done" && answers[Logout]=$REPLY ;;
+		esac
+	done
+	return 0
+}
+
+# Runs COMMAND with its answer from the start of the run, or like run_command without one.
+# Usage: run_answered DRY-FLAG COMMAND
+run_answered() {
+	if [ "$dry" -eq 1 ] || [ -z "${answers[$2]+set}" ]; then
+		run_command "$1" "$2"
+	else
+		command_run "$2" --answers < <(printf '%s\n' "${answers[$2]}")
+	fi
+}
+
+ask_logout() { ask_tty "Log out $1 so keyboard and trackpad settings apply? [y/N] "; } # WHEN
+
 step_logout() {
 	if [ "$dry" -eq 1 ]; then
 		printf '  would ask: log out now?\n'
 		return 0
 	fi
-	if ask_tty "Log out now so keyboard and trackpad settings apply? [y/N] " && foundation_ieq "$REPLY" y; then
+	REPLY=''
+	# A Yes from the start does not hold after a failed or skipped step: logging out would hide it.
+	if [ -n "${answers[Logout]+set}" ] && { ! foundation_ieq "${answers[Logout]}" y || [ $((${#failed[@]} + ${#skipped[@]})) -eq 0 ]; }; then
+		REPLY=${answers[Logout]}
+	else
+		ask_logout now || REPLY=''
+	fi
+	if foundation_ieq "$REPLY" y; then
 		osascript -e 'tell application "System Events" to log out' </dev/null
 		return
 	fi
@@ -826,7 +953,7 @@ step_logout() {
 run_step() {
 	case $1 in
 		InitializeConfiguration) run_command --dry-run Initialize-Configuration ;;
-		RenameMachine) run_command '' Rename-Machine ;;
+		RenameMachine) run_answered '' Rename-Machine ;;
 		Permissions) step_permissions ;;
 		Homebrew) step_homebrew ;;
 		HomebrewBash) step_homebrew_bash ;;
@@ -859,9 +986,9 @@ run_step() {
 		ObsidianCli) run_command --check Enable-ObsidianCli --create-if-missing ;;
 		DotnetEf) run_command --dry-run Install-DotnetEf ;;
 		DotnetSdks) run_command --dry-run Install-DotnetSdks ;;
-		CondaEnvironments) run_command --dry-run Install-CondaEnvironments ;;
-		NuGetConfig) run_command --dry-run Configure-NuGetConfig ;;
-		NpmConfig) run_command --dry-run Configure-NpmConfig ;;
+		CondaEnvironments) run_answered --dry-run Install-CondaEnvironments ;;
+		NuGetConfig) run_answered --dry-run Configure-NuGetConfig ;;
+		NpmConfig) run_answered --dry-run Configure-NpmConfig ;;
 		DockerDesktop) run_command --dry-run Configure-DockerDesktop ;;
 		UpgradeAll) run_command '' Upgrade-All ;;
 		PersonalSteps) step_personal ;;
@@ -976,6 +1103,8 @@ language_readback() {
 ran=()
 failed=()
 skipped=()
+# InitializeConfiguration, the first step, may change which steps run, so it goes first when it is on.
+[ "${states[0]}" = on ] || ask_questions
 for i in "${!names[@]}"; do
 	name=${names[$i]}
 	language_readback "$name"
@@ -1004,6 +1133,7 @@ for i in "${!names[@]}"; do
 		log_error "Step $name failed"
 		failed+=("$name")
 	fi
+	[ "$name" != InitializeConfiguration ] || ask_questions
 done
 language_readback ''
 

@@ -2,7 +2,7 @@
 # Install-CondaEnvironments - creates the Conda environments of Unix/config/conda-environments.conf
 # from their environment files, the Unix counterpart of the Windows Create-CondaEnvironments.
 #
-# Usage: Install-CondaEnvironments [NAME...] [--recreate] [--list] [--dry-run]
+# Usage: Install-CondaEnvironments [NAME...] [--recreate] [--list] [--dry-run] [--ask-only | --answers]
 #
 # Every `env NAME` line creates NAME from NAME.yml in the `directory` of the file (default
 # Conda/Environments/macOS); without env lines every .yml file there is created. NAME arguments
@@ -15,6 +15,14 @@
 # arguments; a base that does not reach it is a failure, and the environments are still created.
 # Without conda on PATH it does nothing. --list shows each file and whether its environment
 # exists; --dry-run prints the conda commands; neither changes anything.
+#
+# conda refuses a channel whose Terms of Service are not accepted, or were updated since. When there
+# is something to create or update and a channel in use has such terms, the command asks once
+# whether you accept them (Enter means No) and accepts them for those channels only on Yes; on No,
+# or without a terminal, it creates nothing and says so. --ask-only and --answers are how Bootstrap
+# asks at its start: --ask-only prints nothing but the question, changes nothing and prints the
+# answer (Yes or No) on stdout, status 1 when there is nothing to ask; it asks without conda too,
+# which the same run may install. --answers reads that answer from stdin and asks nothing.
 _foundation=${BASH_SOURCE[0]}
 while [ -L "$_foundation" ]; do
 	_link=$(readlink "$_foundation")
@@ -31,17 +39,30 @@ foundation_common_flags "$@"
 dry=0
 list_only=0
 recreate=0
+ask_only=0
+answers=0
 requested=()
 for argument in "$@"; do
 	case $argument in
 		--dry-run) dry=1 ;;
 		--list) list_only=1 ;;
 		--recreate) recreate=1 ;;
+		--ask-only) ask_only=1 ;;
+		--answers) answers=1 ;;
 		-v | --verbose) ;;
-		-*) foundation_die "Unknown argument [$argument] - usage: Install-CondaEnvironments [NAME...] [--recreate] [--list] [--dry-run]" ;;
+		-*) foundation_die "Unknown argument [$argument] - usage: Install-CondaEnvironments [NAME...] [--recreate] [--list] [--dry-run] [--ask-only | --answers]" ;;
 		*) foundation_split_list requested "$argument" ;;
 	esac
 done
+
+# Only the question shows, on stderr; the answer goes to the real stdout, kept as descriptor 4.
+if [ "$ask_only" -eq 1 ]; then exec 4>&1 >/dev/null; fi
+# The answer is read before any conda command could take it from stdin.
+terms_answer=''
+if [ "$answers" -eq 1 ]; then
+	IFS= read -r terms_answer || true
+	exec </dev/null
+fi
 
 TOS_HINT="accept the Anaconda Terms of Service once with: conda tos accept --override-channels --channel https://repo.anaconda.com/pkgs/main --channel https://repo.anaconda.com/pkgs/r"
 
@@ -49,6 +70,42 @@ TOS_HINT="accept the Anaconda Terms of Service once with: conda tos accept --ove
 hint_terms() {
 	grep -qi 'terms of service' || return 0
 	log_warning "conda refused a channel whose Terms of Service are not accepted - $TOS_HINT"
+}
+
+# The channels in use whose Terms of Service are not accepted, or were updated since, one per line.
+# `conda tos` also lists earlier answers for channels conda does not use now, so its list is
+# compared with the channels of `conda info` (<channel>/<platform>); when that names none, every
+# pending one counts. Prints nothing for a conda without `conda tos`. Reads conda's indented JSON a
+# line at a time, so no jq is needed.
+pending_terms() {
+	local pending active channel
+	pending=$(conda tos --json 2>/dev/null </dev/null | awk '
+		function flush() { if (channel != "" && (!accepted || outdated)) print channel; channel = "" }
+		/^[[:space:]]*"https?:\/\/[^"]*":[[:space:]]*\{/ {
+			flush()
+			channel = $0; sub(/^[[:space:]]*"/, "", channel); sub(/".*/, "", channel)
+			accepted = 0; outdated = 0
+			next
+		}
+		/^[[:space:]]*"tos_accepted":[[:space:]]*true/ { accepted = 1 }
+		/^[[:space:]]*"outdated":[[:space:]]*true/ { outdated = 1 }
+		/^[[:space:]]*}/ { flush() }
+		END { flush() }
+	')
+	[ -n "$pending" ] || return 0
+	active=$(conda info --json 2>/dev/null </dev/null | awk '
+		/^[[:space:]]*"channels":/ { inside = 1; next }
+		inside && /\]/ { exit }
+		inside { sub(/^[[:space:]]*"/, ""); sub(/\/[^\/]*",?[[:space:]]*$/, ""); print }
+	')
+	while IFS= read -r channel; do
+		if [ -z "$active" ] || grep -qxF -- "${channel%/}" <<<"$active"; then printf '%s\n' "$channel"; fi
+	done <<<"$pending"
+}
+
+# The one question about the Terms of Service. Succeeds on Yes.
+ask_terms() {
+	foundation_confirm "[Conda Terms of Service]" "Do you accept the Terms of Service of the conda channels (https://anaconda.com/legal/terms/terms-of-service)?"
 }
 
 # Runs a conda command with its output on the terminal and in the session log; a refusal over the Terms of Service gets
@@ -116,10 +173,14 @@ update_conda_base() {
 	return 1
 }
 
+# The real run reports a missing file.
+conf_path conda-environments.conf >/dev/null || [ "$ask_only" -eq 0 ] || exit 1
 config=$(conf_path conda-environments.conf) || foundation_die "Missing Unix/config/conda-environments.conf"
 log_title "Install-CondaEnvironments"
 
-if ! command -v conda >/dev/null 2>&1; then
+have_conda=1
+command -v conda >/dev/null 2>&1 || have_conda=0
+if [ "$have_conda" -eq 0 ] && [ "$ask_only" -eq 0 ]; then
 	log_warning "conda is not installed (the miniconda cask) - skipping Conda environments!"
 	exit 0
 fi
@@ -142,7 +203,7 @@ case $directory in /*) ;; *) directory=$DOTFILES_ROOT/$directory ;; esac
 # A clone without the folder (a fork payload) has nothing to install.
 if [ ! -d "$directory" ]; then
 	log_warning "Conda environments folder not found => $directory - skipping Conda environments!"
-	exit 0
+	exit "$ask_only"
 fi
 failures=0
 if [ ${#requested[@]} -gt 0 ]; then
@@ -173,6 +234,13 @@ elif [ ${#names[@]} -eq 0 ]; then
 fi
 if [ ${#names[@]} -eq 0 ]; then
 	log_warning "No .yml environment files in => $directory"
+	exit "$ask_only"
+fi
+
+# Without conda nothing can be looked up: the question is asked for the one this run installs.
+if [ "$ask_only" -eq 1 ] && [ "$have_conda" -eq 0 ]; then
+	foundation_has_terminal || exit 1
+	if ask_terms; then echo Yes >&4; else echo No >&4; fi
 	exit 0
 fi
 
@@ -192,7 +260,37 @@ if [ "$list_only" -eq 1 ]; then
 fi
 
 # The base update runs only on a run over every environment, and only when configured.
-if [ "$update_base" = on ] && [ ${#requested[@]} -eq 0 ]; then
+[ ${#requested[@]} -eq 0 ] || update_base=off
+
+# Every conda command below fails on a channel whose terms are not accepted, so that is settled
+# once, before the first one, and only when there is something to run.
+has_work=$recreate
+[ "$update_base" != on ] || has_work=1
+for name in "${names[@]}"; do
+	if [ -f "$directory/$name.yml" ] && ! exists "$name"; then has_work=1; fi
+done
+terms=''
+if [ "$has_work" -eq 1 ] && [ "$dry" -eq 0 ]; then terms=$(pending_terms); fi
+if [ "$ask_only" -eq 1 ]; then
+	[ -n "$terms" ] && foundation_has_terminal || exit 1
+	if ask_terms; then echo Yes >&4; else echo No >&4; fi
+	exit 0
+fi
+if [ -n "$terms" ]; then
+	if [ "$answers" -eq 0 ] && foundation_has_terminal && ask_terms; then terms_answer=Yes; fi
+	if ! foundation_ieq "$terms_answer" Yes; then
+		log_warning "Conda Terms of Service not accepted - no environment created and conda not updated! Run Install-CondaEnvironments to be asked again => $(paste -sd ' ' - <<<"$terms")"
+		exit 0
+	fi
+	while IFS= read -r channel; do
+		run_conda tos accept --override-channels --channel "$channel" </dev/null || {
+			log_error "Could not accept the Terms of Service => $channel"
+			failures=$((failures + 1))
+		}
+	done <<<"$terms"
+fi
+
+if [ "$update_base" = on ]; then
 	update_conda_base || failures=$((failures + 1))
 fi
 

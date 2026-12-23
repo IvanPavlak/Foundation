@@ -147,3 +147,29 @@ setup() {
 	[[ $output == *"no spaces"* ]]
 	[ "$(cat "$target")" = '//npm.pkg.github.com/:_authToken=ghp_Secret&1' ]
 }
+
+@test "--ask-only prints only the token and writes nothing, --answers writes it without a question" {
+	answer=$("${BASH:-bash}" "$cmd" --ask-only 2>/dev/null)
+	[ "$answer" = 'ghp_Secret&1' ]
+	[ ! -e "$target" ]
+	FOUNDATION_TTY=$BATS_TEST_TMPDIR/no-tty run "${BASH:-bash}" "$cmd" --answers <<<"$answer"
+	[ "$status" -eq 0 ]
+	[ "$(cat "$target")" = '//npm.pkg.github.com/:_authToken=ghp_Secret&1' ]
+	[[ $output != *ghp_Secret* ]]
+	# Configured now: nothing to ask.
+	run "${BASH:-bash}" "$cmd" --ask-only
+	[ "$status" -eq 1 ]
+	[ -z "$output" ]
+}
+
+@test "Enter at --ask-only is a skip that --answers takes, a token with whitespace is refused" {
+	printf '\n' >"$answers"
+	answer=$("${BASH:-bash}" "$cmd" --ask-only 2>/dev/null)
+	[ -z "$answer" ]
+	run "${BASH:-bash}" "$cmd" --answers <<<"$answer"
+	[ "$status" -eq 0 ]
+	[[ $output == *"skipped"* ]]
+	run "${BASH:-bash}" "$cmd" --answers <<<"two words"
+	[ "$status" -ne 0 ]
+	[ ! -e "$target" ]
+}
