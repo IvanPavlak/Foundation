@@ -10,7 +10,8 @@
 # The stand-in reads: $CONDA_ENVS, its environments; $CONDA_VERSION_FILE, the file with its
 # installed version; $CONDA_OFFERS, the versions it offers; $CONDA_FAIL, printed by the subcommands
 # of $CONDA_FAIL_ON (default: every changing one), which then fail; $CONDA_STUCK, set when an
-# install leaves the version alone; $CONDA_UPDATE_TO, the version an update moves to.
+# install leaves the version alone; $CONDA_UPDATE_TO, the version an update moves to; $CONDA_TOS and
+# $CONDA_INFO, the JSON of `conda tos` and `conda info`.
 
 load ../../helpers
 
@@ -26,6 +27,8 @@ setup() {
 	echo 25.1.1 >"$CONDA_VERSION_FILE"
 	stub_tool conda 'fail() { case " ${CONDA_FAIL_ON:-env install update} " in *" $1 "*) [ -z "$CONDA_FAIL" ] || { echo "$CONDA_FAIL"; exit 1; } ;; esac; }
 case "$1 $2" in
+	"tos --json") printf "%s\n" "$CONDA_TOS" ;;
+	"info --json") printf "%s\n" "$CONDA_INFO" ;;
 	"--version "*) echo "conda $(cat "$CONDA_VERSION_FILE")" ;;
 	"env list") printf "# conda environments:\n#\nbase                 /opt/conda\n%s\n" "$CONDA_ENVS" ;;
 	"search "*)
@@ -238,4 +241,82 @@ changes() { grep -E '^conda (env create|env remove|install|update)' "$BATS_TEST_
 	[ "$status" -eq 0 ]
 	[[ $output == *"conda is not installed"* ]]
 	[ ! -e "$BATS_TEST_TMPDIR/tool.log" ]
+}
+
+# One channel of `conda tos --json`. Usage: terms NAME ACCEPTED OUTDATED
+terms() { printf '  "https://repo.example.invalid/%s": {\n    "text": "TERMS {1}",\n    "tos_accepted": %s,\n    "outdated": %s\n  },\n' "$1" "$2" "$3"; }
+accepted() { sed -n 's/^conda tos accept .*--channel //p' "$BATS_TEST_TMPDIR/tool.log"; }
+info_of() {
+	printf '{\n  "channels": [\n'
+	printf '    "https://repo.example.invalid/%s/noarch",\n' "$@"
+	printf '    "https://conda.example.invalid/x/noarch"\n  ],\n  "other": 1\n}\n'
+}
+
+@test "pending terms: Yes accepts them for the channels in use only, then creates" {
+	conf "directory $envs" "env One"
+	CONDA_TOS=$(printf '{\n%s\n%s\n%s\n%s\n}' "$(terms new false false)" "$(terms updated true true)" "$(terms fine true false)" "$(terms unused false false)")
+	CONDA_INFO=$(info_of new updated fine)
+	export CONDA_TOS CONDA_INFO
+	echo y >"$BATS_TEST_TMPDIR/answers"
+	FOUNDATION_TTY=$BATS_TEST_TMPDIR/answers run "${BASH:-bash}" "$cmd"
+	[ "$status" -eq 0 ]
+	[ "$(accepted)" = $'https://repo.example.invalid/new\nhttps://repo.example.invalid/updated' ]
+	[ "$(changes)" = "conda env create -n One -f $envs/One.yml" ]
+	# Channels that cannot be read: every pending one counts.
+	rm -f "$BATS_TEST_TMPDIR/tool.log"
+	CONDA_INFO=broken FOUNDATION_TTY=$BATS_TEST_TMPDIR/answers run "${BASH:-bash}" "$cmd"
+	[ "$(accepted | wc -l | tr -d ' ')" -eq 3 ]
+}
+
+@test "pending terms: No, Enter or no terminal creates nothing and leaves conda alone" {
+	conf "directory $envs" "env One" "update-base on"
+	CONDA_TOS=$(terms new false false)
+	export CONDA_TOS
+	for answer in n ''; do
+		printf '%s\n' "$answer" >"$BATS_TEST_TMPDIR/answers"
+		FOUNDATION_TTY=$BATS_TEST_TMPDIR/answers run "${BASH:-bash}" "$cmd"
+		[ "$status" -eq 0 ]
+		[[ $output == *"Terms of Service not accepted"* ]]
+	done
+	run "${BASH:-bash}" "$cmd"
+	[ "$status" -eq 0 ]
+	[[ $output == *"Terms of Service not accepted"* ]]
+	[ -z "$(changes)" ]
+	[ -z "$(accepted)" ]
+}
+
+@test "pending terms are not asked about when there is nothing to create or in a dry run" {
+	conf "directory $envs" "env One"
+	CONDA_TOS=$(terms new false false)
+	export CONDA_TOS
+	CONDA_ENVS='One                  /opt/conda/envs/One' run "${BASH:-bash}" "$cmd"
+	[[ $output == *"already exists"* ]]
+	[[ $output != *"Terms of Service"* ]]
+	run "${BASH:-bash}" "$cmd" --dry-run
+	[[ $output == *"conda env create -n One"* ]]
+}
+
+@test "--ask-only prints only the answer and changes nothing, --answers takes it from stdin" {
+	conf "directory $envs" "env One"
+	CONDA_TOS=$(terms new false false)
+	export CONDA_TOS
+	echo y >"$BATS_TEST_TMPDIR/answers"
+	answer=$(FOUNDATION_TTY=$BATS_TEST_TMPDIR/answers "${BASH:-bash}" "$cmd" --ask-only 2>/dev/null)
+	[ "$answer" = Yes ]
+	[ -z "$(changes)" ]
+	[ -z "$(accepted)" ]
+	run "${BASH:-bash}" "$cmd" --answers <<<No
+	[ "$status" -eq 0 ]
+	[ -z "$(changes)" ]
+	run "${BASH:-bash}" "$cmd" --answers <<<Yes
+	[ "$status" -eq 0 ]
+	[ "$(accepted)" = https://repo.example.invalid/new ]
+	[ "$(changes)" = "conda env create -n One -f $envs/One.yml" ]
+	# Nothing pending: no question. No conda yet: asked for the one the run installs.
+	CONDA_TOS=$(terms new true false) FOUNDATION_TTY=$BATS_TEST_TMPDIR/answers run "${BASH:-bash}" "$cmd" --ask-only
+	[ "$status" -eq 1 ]
+	[ -z "$output" ]
+	hide_tool conda
+	answer=$(FOUNDATION_TTY=$BATS_TEST_TMPDIR/answers "${BASH:-bash}" "$cmd" --ask-only 2>/dev/null)
+	[ "$answer" = Yes ]
 }

@@ -2,7 +2,7 @@
 # Configure-NuGetConfig - writes the NuGet config template with a GitHub username and personal
 # access token filled in, the Unix counterpart of the Windows Configure-NuGetConfig.
 #
-# Usage: Configure-NuGetConfig [--override] [--dry-run] [--backup-root DIR]
+# Usage: Configure-NuGetConfig [--override] [--dry-run] [--backup-root DIR] [--ask-only | --answers]
 #
 # Reads `nuget-template` (default NuGet/nuget.config, with [Username] and [Token] placeholders)
 # and `nuget-config` (default ~/.nuget/NuGet/NuGet.Config) from Unix/config/dotnet.conf; a
@@ -17,6 +17,12 @@
 # keeps the token in clear text, so the file is made readable by its owner only. --dry-run
 # compares and says what would happen without asking or writing. --backup-root DIR puts the backup
 # under DIR/System/NuGetConfig/ instead of Backups/Unix (the -BackupRoot of Windows).
+#
+# --ask-only and --answers are how Bootstrap asks at its start: --ask-only prints nothing but the
+# question, changes nothing and prints the username and the token on stdout, a
+# line each, status 1 when there is nothing to ask;
+# --answers reads them from stdin and asks nothing.
+# Enter at either skips there, and an empty token writes nothing.
 _foundation=${BASH_SOURCE[0]}
 while [ -L "$_foundation" ]; do
 	_link=$(readlink "$_foundation")
@@ -32,10 +38,14 @@ foundation_common_flags "$@"
 
 dry=0
 override=0
+ask_only=0
+answers=0
 while [ $# -gt 0 ]; do
 	case $1 in
 		--dry-run) dry=1 ;;
 		--override) override=1 ;;
+		--ask-only) ask_only=1 ;;
+		--answers) answers=1 ;;
 		--backup-root)
 			[ -n "${2:-}" ] || foundation_die "--backup-root needs a DIR"
 			case $2 in /*) FOUNDATION_BACKUP_ROOT=$2 ;; *) FOUNDATION_BACKUP_ROOT=$PWD/$2 ;; esac
@@ -43,10 +53,13 @@ while [ $# -gt 0 ]; do
 			shift
 			;;
 		-v | --verbose) ;;
-		*) foundation_die "Unknown argument [$1] - usage: Configure-NuGetConfig [--override] [--dry-run] [--backup-root DIR]" ;;
+		*) foundation_die "Unknown argument [$1] - usage: Configure-NuGetConfig [--override] [--dry-run] [--backup-root DIR] [--ask-only | --answers]" ;;
 	esac
 	shift
 done
+
+# Only the question shows, on stderr; the answer goes to the real stdout, kept as descriptor 4.
+if [ "$ask_only" -eq 1 ]; then exec 4>&1 >/dev/null; fi
 
 # The package sources of a NuGet config, one "KEY URL" per line.
 sources_of() { # FILE
@@ -70,7 +83,8 @@ xml_escape() {
 	printf '%s' "${text//'"'/'&quot;'}"
 }
 
-# Asks until the answer is not empty; SECRET 1 hides the typing. Reads fd 3.
+# Asks until the answer is not empty; SECRET 1 hides the typing. With --ask-only an empty answer is
+# taken, as a skip. Reads fd 3.
 ask() { # PROMPT SECRET
 	local answer=''
 	while [ -z "$answer" ]; do
@@ -82,6 +96,7 @@ ask() { # PROMPT SECRET
 			IFS= read -r answer <&3 || return 1
 		fi
 		answer=$(foundation_trim "$answer")
+		[ -n "$answer" ] || [ "$ask_only" -eq 0 ] || return 0
 		[ -n "$answer" ] || log_error "The answer cannot be empty! Try again!"
 		if [ "$2" -eq 1 ] && [[ $answer == *[[:space:]]* ]]; then
 			log_error "A token has no spaces - that looks like something else pasted! Try again!"
@@ -123,6 +138,8 @@ destination=$(foundation_expand_path "$destination")
 case $destination in /*) ;; *) destination=$DOTFILES_ROOT/$destination ;; esac
 
 log_title "Configure-NuGetConfig"
+# The real run reports it.
+[ -f "$template" ] || [ "$ask_only" -eq 0 ] || exit 1
 [ -f "$template" ] || foundation_die "NuGet config template not found => $template"
 
 if [ -e "$destination" ] && [ "$override" -eq 0 ]; then
@@ -134,10 +151,10 @@ if [ -e "$destination" ] && [ "$override" -eq 0 ]; then
 		[ -n "$key" ] || continue
 		have=$(printf '%s\n' "$actual" | awk -v k="$key" '$1 == k { print $2; exit }')
 		if ! printf '%s\n' "$actual" | awk -v k="$key" '$1 == k { found = 1 } END { exit !found }'; then
-			log_error "Package source [$key] is missing in the existing config!"
+			[ "$ask_only" -eq 1 ] || log_error "Package source [$key] is missing in the existing config!"
 			mismatch=1
 		elif [ "$have" != "$url" ]; then
-			log_error "Package source [$key] has a different URL: repository => $url, actual => $have"
+			[ "$ask_only" -eq 1 ] || log_error "Package source [$key] has a different URL: repository => $url, actual => $have"
 			mismatch=1
 		fi
 	done <<<"$wanted"
@@ -150,7 +167,7 @@ if [ -e "$destination" ] && [ "$override" -eq 0 ]; then
 	done <<<"$actual"
 	if [ "$mismatch" -eq 0 ]; then
 		log_success "NuGet config is already configured (package sources match)!"
-		exit 0
+		exit "$ask_only"
 	fi
 	log_warning "Package sources differ between the repository and the actual config - reconfiguring"
 elif [ -e "$destination" ]; then
@@ -162,11 +179,30 @@ if [ "$dry" -eq 1 ]; then
 	exit 0
 fi
 
-tty=${FOUNDATION_TTY:-/dev/tty}
-{ exec 3<"$tty"; } 2>/dev/null || foundation_die "No terminal to ask for the GitHub username and token - run Configure-NuGetConfig in a terminal"
-username=$(ask "Enter GitHub username: " 0) || foundation_die "No GitHub username given"
-token=$(ask "Enter GitHub Personal Access Token (PAT): " 1) || foundation_die "No token given"
-exec 3<&-
+if [ "$answers" -eq 1 ]; then
+	username='' token=''
+	{ IFS= read -r username && IFS= read -r token; } || true
+	if [ -z "$username" ] || [ -z "$token" ]; then
+		log_warning "NuGet config skipped, no username or token given"
+		exit 0
+	fi
+	[[ $token != *[[:space:]]* ]] || foundation_die "A token has no spaces - NuGet config not changed"
+else
+	tty=${FOUNDATION_TTY:-/dev/tty}
+	hint=''
+	[ "$ask_only" -eq 0 ] || hint=' (or press Enter to skip)'
+	{ exec 3<"$tty"; } 2>/dev/null || foundation_die "No terminal to ask for the GitHub username and token - run Configure-NuGetConfig in a terminal"
+	username=$(ask "Enter GitHub username for NuGet$hint: " 0) || foundation_die "No GitHub username given"
+	token=''
+	if [ -n "$username" ]; then
+		token=$(ask "Enter GitHub Personal Access Token (PAT) for NuGet$hint: " 1) || foundation_die "No token given"
+	fi
+	exec 3<&-
+fi
+if [ "$ask_only" -eq 1 ]; then
+	printf '%s\n' "$username" "$token" >&4
+	exit 0
+fi
 
 content=$(cat "$template")
 content=${content//'[Username]'/"$(xml_escape "$username")"}

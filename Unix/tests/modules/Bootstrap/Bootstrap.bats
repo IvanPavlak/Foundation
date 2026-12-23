@@ -1,8 +1,8 @@
 #!/usr/bin/env bats
 # Bootstrap: catalog order, defaults < config < overlay < --include < --skip, --only, initial
 # steps, the failure summary, Rosetta and argument errors, the Desktop transcript and duration. The password rules are in
-# Bootstrap.Sudo.bats, the Packages, Dotfiles and GitIdentity steps in Bootstrap.Steps.bats; all
-# three share tests/bootstrap-command.bash.
+# Bootstrap.Sudo.bats, the Packages, Dotfiles and GitIdentity steps in Bootstrap.Steps.bats, the
+# questions at the start in Bootstrap.Questions.bats; all four share tests/bootstrap-command.bash.
 
 load ../../helpers
 load ../../bootstrap-command

@@ -2,7 +2,7 @@
 # Configure-NpmConfig - writes a GitHub token into the user npmrc for the private registries of
 # npm.conf, the Unix counterpart of the Windows Configure-NpmConfig.
 #
-# Usage: Configure-NpmConfig [--override] [--dry-run] [--backup-root DIR]
+# Usage: Configure-NpmConfig [--override] [--dry-run] [--backup-root DIR] [--ask-only | --answers]
 #
 # Reads the `registry URL [SCOPE]` lines and `npmrc` (default ~/.npmrc, a relative path starts at
 # the repository root) from Unix/config/npm.conf. A registry is configured when the npmrc has its
@@ -18,6 +18,11 @@
 # so the undo keeps the other settings but never a token, and is left alone when that fails. Without registry lines it does nothing. --dry-run
 # says which registries would be written without asking or writing. --backup-root DIR puts the
 # backup under DIR/System/NpmConfig/ instead of Backups/Unix (the -BackupRoot of Windows).
+#
+# --ask-only and --answers are how Bootstrap asks at its start: --ask-only prints nothing but the
+# question, changes nothing and prints the answer on stdout, status 1 when there is nothing to ask;
+# --answers reads that answer from stdin and asks nothing.
+# Enter skips there, and an empty answer writes nothing.
 _foundation=${BASH_SOURCE[0]}
 while [ -L "$_foundation" ]; do
 	_link=$(readlink "$_foundation")
@@ -33,10 +38,14 @@ foundation_common_flags "$@"
 
 dry=0
 override=0
+ask_only=0
+answers=0
 while [ $# -gt 0 ]; do
 	case $1 in
 		--dry-run) dry=1 ;;
 		--override) override=1 ;;
+		--ask-only) ask_only=1 ;;
+		--answers) answers=1 ;;
 		--backup-root)
 			[ -n "${2:-}" ] || foundation_die "--backup-root needs a DIR"
 			case $2 in /*) FOUNDATION_BACKUP_ROOT=$2 ;; *) FOUNDATION_BACKUP_ROOT=$PWD/$2 ;; esac
@@ -44,12 +53,16 @@ while [ $# -gt 0 ]; do
 			shift
 			;;
 		-v | --verbose) ;;
-		*) foundation_die "Unknown argument [$1] - usage: Configure-NpmConfig [--override] [--dry-run] [--backup-root DIR]" ;;
+		*) foundation_die "Unknown argument [$1] - usage: Configure-NpmConfig [--override] [--dry-run] [--backup-root DIR] [--ask-only | --answers]" ;;
 	esac
 	shift
 done
 
-# Asks until the answer is not empty, without echoing the typing. Reads fd 3.
+# Only the question shows, on stderr; the answer goes to the real stdout, kept as descriptor 4.
+if [ "$ask_only" -eq 1 ]; then exec 4>&1 >/dev/null; fi
+
+# Asks until the answer is not empty, without echoing the typing; with --ask-only an empty answer
+# is taken, as a skip. Reads fd 3.
 ask_secret() { # PROMPT
 	local answer=''
 	while [ -z "$answer" ]; do
@@ -57,6 +70,7 @@ ask_secret() { # PROMPT
 		IFS= read -rs answer <&3 || return 1
 		printf '\n' >&2
 		answer=$(foundation_trim "$answer")
+		[ -n "$answer" ] || [ "$ask_only" -eq 0 ] || return 0
 		[ -n "$answer" ] || log_error "The answer cannot be empty! Try again!"
 		if [[ $answer == *[[:space:]]* ]]; then
 			log_error "A token has no spaces - that looks like something else pasted! Try again!"
@@ -145,7 +159,7 @@ case $npmrc in /*) ;; *) npmrc=$DOTFILES_ROOT/$npmrc ;; esac
 log_title "Configure-NpmConfig"
 if [ "${#urls[@]}" -eq 0 ]; then
 	log_warning "No registry lines in npm.conf - nothing to configure"
-	exit 0
+	exit "$ask_only"
 fi
 
 lines=()
@@ -175,7 +189,7 @@ done
 
 if [ "${#pending[@]}" -eq 0 ]; then
 	log_success "npm config is already configured => $npmrc"
-	exit 0
+	exit "$ask_only"
 fi
 
 if [ "$dry" -eq 1 ]; then
@@ -185,10 +199,25 @@ if [ "$dry" -eq 1 ]; then
 	exit 0
 fi
 
-tty=${FOUNDATION_TTY:-/dev/tty}
-{ exec 3<"$tty"; } 2>/dev/null || foundation_die "No terminal to ask for the GitHub token - run Configure-NpmConfig in a terminal"
-token=$(ask_secret "Enter GitHub Personal Access Token (PAT) with read:packages: ") || foundation_die "No token given"
-exec 3<&-
+if [ "$answers" -eq 1 ]; then
+	IFS= read -r token || true
+	if [ -z "$token" ]; then
+		log_warning "npm config skipped, no token given"
+		exit 0
+	fi
+	[[ $token != *[[:space:]]* ]] || foundation_die "A token has no spaces - npm config not changed"
+else
+	tty=${FOUNDATION_TTY:-/dev/tty}
+	hint=''
+	[ "$ask_only" -eq 0 ] || hint=' (or press Enter to skip)'
+	{ exec 3<"$tty"; } 2>/dev/null || foundation_die "No terminal to ask for the GitHub token - run Configure-NpmConfig in a terminal"
+	token=$(ask_secret "Enter GitHub Personal Access Token (PAT) with read:packages for npm$hint: ") || foundation_die "No token given"
+	exec 3<&-
+fi
+if [ "$ask_only" -eq 1 ]; then
+	printf '%s\n' "$token" >&4
+	exit 0
+fi
 
 for i in "${pending[@]}"; do
 	set_line "//${urls[i]#*://}:_authToken" "$token"

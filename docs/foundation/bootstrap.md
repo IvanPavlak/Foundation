@@ -35,7 +35,7 @@ In execution order. **Default** is the built-in state before any configuration; 
 | Spotlight | off | sudo | `[Spotlight]`: `mdutil -i` per volume | - |
 | Firewall | off | sudo | `[Firewall]`: `socketfilterfw` switches | - |
 | SoftwareUpdate | off | sudo | `[SoftwareUpdate]`: machine-wide `defaults write` lines | - |
-| Rosetta | off | sudo, interactive | installs Rosetta 2 on Apple silicon once you agree to its licence at the step's own question (`--agree-to-license` only on yes); fails without a terminal or a yes | - |
+| Rosetta | off | sudo, interactive | installs Rosetta 2 on Apple silicon once you agree to its licence, asked at the start of the run (`--agree-to-license` only on yes); fails without a terminal or a yes | - |
 | SystemTheme | on | | Set-SystemTheme --auto | SystemTheme |
 | Locale | on | | Set-Locale with `default-locale` of `language.conf`; nothing without one | Locale |
 | DisplayLanguage | on | | Set-DisplayLanguage with `default-display-language`; takes effect after logging out | DisplayLanguage |
@@ -52,7 +52,7 @@ In execution order. **Default** is the built-in state before any configuration; 
 | ObsidianCli | off | | Enable-ObsidianCli --create-if-missing | ObsidianCli |
 | DotnetEf | on | | Install-DotnetEf | DotnetEf |
 | DotnetSdks | off | sudo | Install-DotnetSdks: the `sdk-channel` lines of `dotnet.conf` (a .NET SDK no cask ships, such as 6.0) | the .NET 6 SDK of `WinGetApps.local.csv` |
-| CondaEnvironments | on | | Install-CondaEnvironments | CondaEnvironments |
+| CondaEnvironments | on | | Install-CondaEnvironments; without a Yes to pending conda Terms of Service it creates nothing and says so | CondaEnvironments |
 | NuGetConfig | off | interactive | Configure-NuGetConfig | NuGetConfig |
 | NpmConfig | off | interactive | Configure-NpmConfig: the GitHub token of the `npm.conf` registries into `~/.npmrc` | NpmConfig |
 | DockerDesktop | off | | Configure-DockerDesktop: where Docker Desktop installs its tools, the `cli-install` line of `docker.conf` (system mode keeps it from writing into the shell profiles) | - |
@@ -73,6 +73,23 @@ Lowest to highest, as on Windows:
 4. `--skip STEP...`, which wins; a step in both lists is skipped with a warning
 
 `--only STEP...` runs just the named steps, whatever their state, and is the way to rerun a failed one. Names compare case-insensitively and lists may be comma-separated (`--skip Power,UpgradeAll`). The values of the inline steps live in the same file; see [bootstrap.conf](configuration.md#bootstrapconf).
+
+## Questions first
+
+Bootstrap asks what it needs to know at the start, so the rest of the run can be left alone: right after the password, and after InitializeConfiguration in an initial run. Only an enabled step is asked, and only when it needs an answer.
+
+| Question | Step |
+|---|---|
+| this Mac's new name, when the current one is not in `machines.conf` | RenameMachine |
+| Rosetta 2's licence, when it is not installed | Rosetta |
+| the Terms of Service of the conda channels, when an environment is missing or `update-base` is on, and the terms are not accepted or were updated; on a Mac without conda, when a Brewfile installs `miniconda` or `anaconda` | CondaEnvironments |
+| the GitHub token (for NuGet the username too), when the file is not configured yet; Enter skips the step | NuGetConfig, NpmConfig |
+| the question of a `[PersonalSteps]` command that has one | PersonalSteps |
+| whether to log out when everything is done; after a failed or skipped step a Yes is asked again | Logout |
+
+A Foundation command of `[PersonalSteps]` joins in when its header documents two flags: `--ask-only` asks, changes nothing and prints the answer on stdout (status 1 when there is nothing to ask), and `--answers` reads that answer from stdin and asks nothing. The answer goes through a pipe, never on a command line or into a log, so it can be a token.
+
+Without a terminal, and in a dry run, nothing is asked at the start and every step decides on its own. Still asked later, because an app or a sign-in has to exist first: Permissions (initial runs only), AiProfileInit, `interactive` personal lines and the App Store.
 
 ## Administrator rights
 

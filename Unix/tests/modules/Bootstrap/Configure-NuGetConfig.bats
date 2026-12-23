@@ -151,3 +151,28 @@ existing() { # SOURCES...
 	grep -qF 'value="secret"' "$target"
 	! grep -qF 'Configure-NuGetConfig' "$target" || false
 }
+
+@test "--ask-only prints the username and token and writes nothing, --answers writes them without a question" {
+	existing '<add key="Other" value="https://other.invalid" />'
+	before=$(cat "$target")
+	answer=$("${BASH:-bash}" "$cmd" --ask-only 2>"$BATS_TEST_TMPDIR/shown")
+	[ "$answer" = $'my-user\nghp_A&B<C' ]
+	[ "$(cat "$target")" = "$before" ]
+	# Only the questions show; what differs is said by the real run.
+	! grep -q 'Package source' "$BATS_TEST_TMPDIR/shown" || false
+	FOUNDATION_TTY=$BATS_TEST_TMPDIR/no-tty run "${BASH:-bash}" "$cmd" --answers <<<"$answer"
+	[ "$status" -eq 0 ]
+	grep -qF 'value="my-user"' "$target"
+	grep -qF 'value="ghp_A&amp;B&lt;C"' "$target"
+}
+
+@test "Enter at the username or the token of --ask-only is a skip that --answers takes" {
+	for typed in '\n' 'my-user\n\n'; do
+		printf "$typed" >"$answers"
+		answer=$("${BASH:-bash}" "$cmd" --ask-only 2>/dev/null)
+		run "${BASH:-bash}" "$cmd" --answers <<<"$answer"
+		[ "$status" -eq 0 ]
+		[[ $output == *"skipped"* ]]
+		[ ! -e "$target" ]
+	done
+}

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Rename-Machine - sets the Mac's name to one configured in machines.conf, or a new one.
 #
-# Usage: Rename-Machine [NAME] [--override]
+# Usage: Rename-Machine [NAME] [--override] [--ask-only | --answers]
 #
 # The configured names are the `host` lines of Unix/config/machines.conf (HostnameToMachineType).
 # When the current name already is one of them nothing changes, unless --override. Otherwise
@@ -13,6 +13,9 @@
 # rejected name never leaves the Mac half renamed. A typed new name that breaks them is asked
 # again; a NAME argument that breaks them stops the command. A flag it does not know is an
 # error, never taken for the name.
+# --ask-only and --answers are how Bootstrap asks at its start: --ask-only prints nothing but the
+# question, changes nothing and prints the name on stdout, status 1 when there is nothing to ask;
+# --answers reads that name from stdin and asks nothing (an empty one renames nothing).
 # Windows-style names: --name (-Name) NAME is the same as a bare NAME.
 _foundation=${BASH_SOURCE[0]}
 while [ -L "$_foundation" ]; do
@@ -29,9 +32,13 @@ foundation_common_flags "$@"
 
 name=''
 override=0
+ask_only=0
+answers=0
 while [ $# -gt 0 ]; do
 	case $1 in
 		--override) override=1 ;;
+		--ask-only) ask_only=1 ;;
+		--answers) answers=1 ;;
 		--name)
 			name=$2
 			shift
@@ -42,6 +49,12 @@ while [ $# -gt 0 ]; do
 	esac
 	shift
 done
+
+# Only the question shows, on stderr; the answer goes to the real stdout, kept as descriptor 4.
+if [ "$ask_only" -eq 1 ]; then exec 4>&1 >/dev/null; fi
+
+# A name given is no question.
+[ "$ask_only" -eq 0 ] || [ -z "$name" ] || exit 1
 
 command -v scutil >/dev/null 2>&1 || foundation_die "scutil is required (macOS only)"
 file=$(conf_path machines.conf) || foundation_die "Missing Unix/config/machines.conf"
@@ -72,20 +85,29 @@ valid_name() { # NAME
 }
 
 log_title "Rename Machine"
+if [ "$answers" -eq 1 ]; then
+	IFS= read -r name || true
+	if [ -z "$name" ]; then
+		log_warning "Machine renaming skipped, no name given"
+		exit 0
+	fi
+fi
 if [ -z "$name" ] && [ "$override" -eq 0 ]; then
 	for host in "${configured[@]}"; do
 		if foundation_ieq "$host" "$current"; then
 			log_success "Machine name is already configured => $current (machine type $(foundation_machine_type))"
-			exit 0
+			exit "$ask_only"
 		fi
 	done
 fi
 
 if [ -z "$name" ]; then
+	# The real run reports it.
+	[ ${#configured[@]} -gt 0 ] || [ "$ask_only" -eq 0 ] || exit 1
 	[ ${#configured[@]} -gt 0 ] || foundation_die "No host lines in machines.conf - pass the new name"
 	# The menu takes only its own options, so a new name is its own last entry, then typed.
 	new_option="Enter new name"
-	log_step "Current name => $current"
+	log_step "Current name => $current" >&2
 	selection=$(foundation_resolve_selection "[Configured machine names]" "Enter a name by number or name" 0 0 "${configured[@]}" "$new_option") || exit 1
 	if [ "$selection" = "$new_option" ]; then
 		# Asked again until the name is valid, as on Windows; the terminal is opened once, so a
@@ -95,6 +117,7 @@ if [ -z "$name" ]; then
 			printf '\nProvide new machine name (or press Enter to cancel): ' >&2
 			IFS= read -r name <&3 || name=''
 			name=$(foundation_trim "$name")
+			[ -n "$name" ] || [ "$ask_only" -eq 0 ] || break
 			[ -n "$name" ] || foundation_die "Machine renaming cancelled"
 			valid_name "$name" && break
 		done
@@ -102,6 +125,10 @@ if [ -z "$name" ]; then
 	else
 		name=$selection
 	fi
+fi
+if [ "$ask_only" -eq 1 ]; then
+	printf '%s\n' "$name" >&4
+	exit 0
 fi
 [ -n "$name" ] || foundation_die "No name given"
 if [ "$name" = "$current" ]; then

@@ -148,3 +148,29 @@ renamed_to() { # COMPUTER-NAME LOCAL-NAME
 	[ "$status" -ne 0 ]
 	! grep -q '^sudo' "$log" || false
 }
+
+@test "--ask-only prints only the chosen name and renames nothing, --answers renames without a question" {
+	answers 2
+	answer=$("${BASH:-bash}" "$cmd" --ask-only 2>/dev/null)
+	[ "$answer" = My-Laptop ]
+	! grep -q '^sudo' "$log" || false
+	FOUNDATION_TTY=$BATS_TEST_TMPDIR/no-tty run "${BASH:-bash}" "$cmd" --answers <<<"$answer"
+	[ "$status" -eq 0 ]
+	renamed_to My-Laptop My-Laptop
+}
+
+@test "--ask-only has nothing to ask on a configured name; a cancelled name renames nothing" {
+	piped_answers 3 ""
+	answer=$("${BASH:-bash}" "$cmd" --ask-only 2>/dev/null)
+	[ -z "$answer" ]
+	run "${BASH:-bash}" "$cmd" --answers <<<"$answer"
+	[ "$status" -eq 0 ]
+	# A NAME is no question either.
+	run "${BASH:-bash}" "$cmd" New-Name --ask-only
+	[ "$status" -eq 1 ]
+	current_name Work-PC
+	run "${BASH:-bash}" "$cmd" --ask-only
+	[ "$status" -eq 1 ]
+	[ -z "$output" ]
+	! grep -q '^sudo' "$log" || false
+}
