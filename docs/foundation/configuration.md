@@ -95,7 +95,7 @@ takes `@TYPE`. What the base files ship:
 | `greeting.conf` | the clear and fastfetch settings, onefetch off with no arguments, separator or colors (WinuX's base), no `image-logo` (every machine type shows the text logo of its fastfetch config) | its `@TYPE image-logo` lines; `onefetch on` with its arguments, separator and colors |
 | `spinners.conf` | the 19 styles of WinuX's base verbatim, plus Bounce | styles it changes |
 | `shell.conf` | the line kinds and a commented example, no setting: zsh keeps its own keys and history options | its line-editing values |
-| `apps.conf`, `zones.conf`, `window.conf`, `list-functions.conf`, `backups.conf`, `logging.conf`, `dotnet.conf`, `translate.conf`, `transcript.conf`, `external-tools.conf`, `vscode-profiles.conf` | sensible defaults | what it changes |
+| `apps.conf`, `zones.conf`, `window.conf`, `list-functions.conf`, `backups.conf`, `logging.conf`, `dotnet.conf`, `translate.conf`, `transcript.conf`, `external-tools.conf`, `menu.conf`, `vscode-profiles.conf` | sensible defaults | what it changes |
 
 Writers (Add-Workspace, Add-Project, Add-BrowserGroup and the
 [FoundationConfigurator](foundation-configurator.md)) write to the overlay; Add-WindowLayout creates a new
@@ -150,6 +150,7 @@ layout file in the set (and the set folder when it is missing, as on Windows).
 | `spinners.conf` | `LoadingSpinners`, `DefaultSpinner` | the loading spinner of long waits, Loading-Spinner |
 | `translate.conf` | `DefaultTranslateLanguages` | Invoke-GoogleTranslate |
 | `external-tools.conf` | `ExternalTools` (`Mode` as `mode`; `Tools` as one `tool NAME brew\|cask PACKAGE` line per tool, its `Hint` as a `hint NAME TEXT` line) | every command that calls `foundation_require_tool` (Get-VideoTranscript) |
+| `menu.conf` | `MenuPageSize` (`page-size`), `MenuOpenLevels` (`open-levels`) | every command that shows a menu, Test-ConfigurationSchema |
 | `transcript.conf` | `Transcript` (`OutputRoot`, `Language`, `IncludeHeader`, `ParagraphGapSeconds`, `ParagraphMaxWords`, in kebab-case; a `[Site]` section per site) | Get-VideoTranscript |
 | `repositories.conf` | `RepositoryGroups`, `Universal.GitHub.Base`, `RepositoryUpdate` | Update-Repositories, Initialize-Repository, Get-RepositoryHooks |
 | `startup.conf` | `Startup.Tasks`, `Startup.Conditions`, `Startup.FailureReport` | Invoke-StartupTasks, Invoke-StartupTask, Set-StartupTasks (Bootstrap's StartupTasks step); the StartupTasks stage of the shell rc reads only the gate they write |
@@ -819,6 +820,15 @@ hint mytool see https://example.com/mytool
 ```
 
 The tools a command installs on demand, the `ExternalTools` section of Windows. A command that needs an external tool checks for it when it is called (`foundation_require_tool` of `Unix/lib/foundation.sh`) and, when the tool is missing, asks whether to install it now with Homebrew; on Yes it is installed and the command carries on, so a tool only one command needs does not have to be in a Brewfile. `mode ask` offers the install with one Yes/No question (Enter means No); `mode never` never offers, and a missing tool is reported with its brew command (`ask` without a line; any other value stops the command). `tool NAME brew FORMULA` and `tool NAME cask CASK` are the catalog: the executable NAME is installed with `brew install FORMULA` or `brew install --cask CASK`, and the last line of a NAME wins. `hint NAME TEXT...` replaces the brew command shown when NAME is missing; a NAME with a hint and no `tool` line is reported, never offered. Nothing is installed without a Yes: without a terminal, without brew, or when a missing tool has no `tool` line, each missing tool is reported with its hint and the command stops. When a command needs several tools, one question names all the missing ones, and none is installed unless every one of them can be. The question is drawn on standard error like every menu, and brew's own output goes there too, so a command that prints data to a pipe stays clean. A tool installed this way is the latest version, is not pinned and is added to no Brewfile; a tool Bootstrap should install belongs in `Unix/Brewfile.local`. The base ships `mode ask` and a line for every external tool a command of Foundation calls (`aerospace`, `bash`, `bats`, `chezmoi`, `claude`, `code`, `conda`, `docker`, `dockutil`, `dotnet`, `eza`, `fastfetch`, `gh`, `git`, `jq`, `mas`, `obsidian`, `oh-my-posh`, `onefetch`, `shellcheck`, `shfmt`, `wezterm`, `yt-dlp` as `tool` lines; `dotnet-ef`, `npm`, `python3` as `hint` lines), so each can be offered on demand while the base Brewfile installs only a few; a line does nothing until a command asks for its tool, which today is Get-VideoTranscript (`yt-dlp`, `jq`); personal lines go in `external-tools.local.conf`, where `-tool NAME brew FORMULA` takes a base line back. Test-ConfigurationSchema checks only the `@TYPE` prefixes of this file. See the [Get-VideoTranscript guide](guides/helper/Get-VideoTranscript.md).
+
+### menu.conf
+
+```
+page-size    15
+open-levels  1
+```
+
+The menu every command shows when it is started without its main argument, the `MenuPageSize` and `MenuOpenLevels` of Windows. `page-size N` is how many options are shown at once: the rest is counted in a last row (`... 6 more`) and comes into view with the arrow keys; 0 shows every option. `open-levels N` is how many levels of nested groups show when a menu with groups comes up (Open-Browser, Update-Repositories): 1 shows the top groups only, 2 also what is directly in them, 0 everything; Right, Left and Tab open and close groups from there. Without a line the values are the ones above, and so they are for a value that is no whole number, which Test-ConfigurationSchema reports. Personal values go in `menu.local.conf`. A menu that is answered by typing only, because its terminal takes no keys, always shows every option. The keys are described under [Commands](commands.md#menus).
 
 ### transcript.conf
 

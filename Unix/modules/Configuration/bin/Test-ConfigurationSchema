@@ -40,6 +40,7 @@
 #   shell.conf            every line is a kind it knows with a value that kind takes; key lines
 #                         name a known key and a known function or zle widget (lib/lineediting.sh)
 #   theme.conf            every list-color line names an eza colour key and a colour
+#   menu.conf             page-size and open-levels are whole numbers
 #   git.conf              a note (not a problem) when neither it, its overlay nor the global git
 #                         config has the name or email; --quiet leaves it out
 # apps.conf (tokens and roles), docker.conf (stacks), pdfs.conf (groups), zones.conf (zone sets),
@@ -452,6 +453,14 @@ if [ -f "$cfg/theme.conf" ]; then
 		lineediting_list_color_key "$name" >/dev/null || problem "theme.conf: list-color $name: unknown key"
 		lineediting_sgr "$color" >/dev/null || problem "theme.conf: list-color $name: [$color] is not a colour"
 	done < <(conf_lines "$cfg/theme.conf")
+fi
+
+# The menu falls back to its own value without a word, so a typo is only seen here.
+if menu_conf=$(conf_path menu.conf); then
+	for key in page-size open-levels; do
+		value=$(conf_value "$menu_conf" "$key") || continue
+		foundation_whole_number "$value" 0 999999 || problem "menu.conf: $key [$value] is not a whole number"
+	done
 fi
 
 # Git identity, as Windows warns about an empty GitConfig.UserName / UserEmail: a note, not a

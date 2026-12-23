@@ -823,7 +823,7 @@ foundation_resolve_tree_selection() {
 	shift 4
 	[ $# -gt 0 ] || return 1
 	foundation__tree_options "$@"
-	foundation__select "$title" "$prompt" "$allow_empty" "$multi" ''
+	foundation__select "$title" "$prompt" "$allow_empty" "$multi" tree
 }
 
 # foundation_resolve_items for the tree menu: an ITEM is an index path (1.2), a path, a name or a
@@ -1027,49 +1027,90 @@ foundation_require_tool() {
 	done
 }
 
-# The prompt loop behind the three menus above, over FOUNDATION__SEL_VALUES (what an item resolves
-# to), FOUNDATION__SEL_KEYS (the spellings that name it, separated by \037) and FOUNDATION__SEL_LINES
-# (DEPTH<TAB>LABEL<TAB>TEXT per menu line). STYLE confirm draws the prompt in red.
+# The loop behind the three menus above, over FOUNDATION__SEL_VALUES (what an item resolves to),
+# FOUNDATION__SEL_KEYS (the spellings that name it, separated by \037) and FOUNDATION__SEL_LINES
+# (DEPTH<TAB>LABEL<TAB>TEXT per menu line). STYLE confirm draws the prompt in red, tree is the menu
+# of nested groups. The keys of lib/menu.sh drive the menu where the terminal allows it; everywhere
+# else, a pipe in the suites included, the answer is a typed line.
 # Usage: foundation__select TITLE PROMPT ALLOW-EMPTY MULTI STYLE
 foundation__select() {
-	local title=$1 prompt=$2 allow_empty=$3 multi=$4 style=$5
+	local status
 	if ! foundation_has_terminal; then
 		log_error "No selection possible without a terminal - pass the name(s) as arguments"
 		return 1
 	fi
+	foundation_load menu || return 1
+	if menu_can_use_keys; then
+		# In a subshell, so the terminal and the traps are put back however the menu ends.
+		(
+			menu_open_terminal || exit 3
+			foundation__select_loop keys "$@"
+		)
+		status=$?
+		[ "$status" -eq 3 ] || return "$status"
+	fi
+	foundation__select_loop typed "$@"
+}
+
+# foundation__select once it is known how the answer comes, HOW being keys or typed.
+# Usage: foundation__select_loop HOW TITLE PROMPT ALLOW-EMPTY MULTI STYLE
+foundation__select_loop() {
+	local how=$1 title=$2 prompt=$3 allow_empty=$4 multi=$5 style=$6
 	local cyan='' green='' red='' reset=''
 	if log_use_color 2; then
 		cyan=$'\033[36m' green=$'\033[32m' red=$'\033[31m' reset=$'\033[0m'
 	fi
-	local line depth label text indent k
-	printf '\n%s%s%s\n\n' "$cyan" "$title" "$reset" >&2
-	for line in "${FOUNDATION__SEL_LINES[@]}"; do
-		IFS=$'\t' read -r depth label text <<<"$line"
-		indent=''
-		for ((k = 0; k < depth; k++)); do indent="$indent  "; done
-		printf ' %s%s[%s%s%s%s]%s %s\n' "$indent" "$cyan" "$reset" "$green" "$label" "$cyan" "$reset" "$text" >&2
-	done
 
 	# Resolve-Selection's defaults: a prompt when the caller gives none, and the suffix that
 	# tells a multi-select menu apart.
 	if [ -z "$prompt" ]; then
 		if [ "$multi" = "1" ]; then prompt="Enter selection(s) by number or name"; else prompt="Enter selection by number or name"; fi
 	fi
-	local suffix=': '
-	[ "$multi" = "1" ] && suffix=' (space/comma-separated): '
-	local default='' prompt_color=''
+	local default='' default_row=-1 prompt_color=''
 	[ "$style" = confirm ] && prompt_color=$red
-	if [ -n "${FOUNDATION_SELECTION_DEFAULT:-}" ]; then
-		default=$(foundation__select_resolve "$FOUNDATION_SELECTION_DEFAULT") || default=''
+	if [ -n "${FOUNDATION_SELECTION_DEFAULT:-}" ] && foundation__select_row "$FOUNDATION_SELECTION_DEFAULT"; then
+		default=${FOUNDATION__SEL_VALUES[FOUNDATION__SEL_ROW]}
+		[ "$style" = tree ] || default_row=$FOUNDATION__SEL_ROW
 		[ -n "$default" ] && prompt="$prompt (default: $default)"
 	fi
+	if [ "$multi" = "1" ]; then prompt="$prompt (space/comma-separated): "; else prompt="$prompt: "; fi
 
-	local reply items item chosen invalid resolved n existing duplicate
+	local line depth label text indent
+	printf '\n%s%s%s\n\n' "$cyan" "$title" "$reset" >&2
+	if [ "$how" = keys ]; then
+		menu__cyan=$cyan menu__green=$green menu__reset=$reset
+		menu_load "$multi" "$default_row" "$(foundation__menu_setting page-size 15)" "$(foundation__menu_setting open-levels 1)"
+		menu_list "$menu__open"
+		printf '%s\n' "${menu__painted[@]}" >&2
+	else
+		for line in "${FOUNDATION__SEL_LINES[@]}"; do
+			IFS=$'\t' read -r depth label text <<<"$line"
+			printf -v indent '%*s' $((depth * 2)) ''
+			printf ' %s%s[%s%s%s%s]%s %s\n' "$indent" "$cyan" "$reset" "$green" "$label" "$cyan" "$reset" "$text" >&2
+		done
+	fi
+
+	local reply n attached=1 again='Try again!'
+	[ "$style" = tree ] && again='Please try again!'
 	while :; do
-		printf '\n%s%s%s%s' "$prompt_color" "$prompt" "$suffix" "$reset" >&2
-		IFS= read -r reply <"${FOUNDATION_TTY:-/dev/tty}" || return 1
-		reply=$(foundation_trim "$reply")
-		if [ -z "$reply" ]; then
+		if [ "$how" = keys ]; then
+			[ "$attached" -eq 1 ] || menu__start
+			menu__done=0
+			menu_read_selection "$prompt" "$prompt_color" "$attached" || return 1
+			# Asked again, the menu stands below an error message, away from the list.
+			attached=0
+			reply=$menu__typed
+			if [ "$menu__picked" != ' ' ]; then
+				read -r -a FOUNDATION__SEL_PICKED <<<"$menu__picked"
+				foundation__select_print
+				return 0
+			fi
+		else
+			printf '\n%s%s%s' "$prompt_color" "$prompt" "$reset" >&2
+			IFS= read -r reply <"${FOUNDATION_TTY:-/dev/tty}" || return 1
+		fi
+		# Separators alone answer nothing either.
+		if [ -z "${reply//[$' \t,']/}" ]; then
 			if [ -n "$default" ]; then
 				printf '%s\n' "$default"
 				return 0
@@ -1078,49 +1119,113 @@ foundation__select() {
 			printf '\n%s=> Empty input is not allowed. Make a selection!%s\n' "$red" "$reset" >&2
 			continue
 		fi
-		items=()
-		IFS=$', \t' read -r -a items <<<"$reply"
-		chosen=()
-		invalid=()
-		for item in "${items[@]}"; do
-			[ -n "$item" ] || continue
-			if ! resolved=$(foundation__select_resolve "$item"); then
-				invalid+=("$item")
-				continue
-			fi
-			# Each option once, in the order given.
-			duplicate=0
-			for existing in ${chosen[@]+"${chosen[@]}"}; do [ "$existing" = "$resolved" ] && duplicate=1; done
-			[ "$duplicate" -eq 1 ] || chosen+=("$resolved")
-		done
-		if [ ${#invalid[@]} -gt 0 ]; then
-			for n in "${invalid[@]}"; do printf '\n%s=> Invalid selection => [%s]%s' "$red" "$n" "$reset" >&2; done
-			printf '\n\n%s  Please try again!%s\n' "$cyan" "$reset" >&2
+		if ! foundation__select_answer "$reply"; then
+			for n in "${FOUNDATION__SEL_INVALID[@]}"; do printf '\n%s=> Invalid selection => [%s]%s' "$red" "$n" "$reset" >&2; done
+			printf '\n\n%s  %s%s\n' "$cyan" "$again" "$reset" >&2
 			continue
 		fi
-		if [ "$multi" != "1" ] && [ ${#chosen[@]} -gt 1 ]; then
+		if [ "$multi" != "1" ] && [ ${#FOUNDATION__SEL_PICKED[@]} -gt 1 ]; then
 			printf '\n%s=> Only one selection is allowed!%s\n' "$red" "$reset" >&2
 			continue
 		fi
-		printf '%s\n' "${chosen[@]}"
+		foundation__select_print
 		return 0
 	done
 }
 
-# The value of the option ITEM names: one of its keys, compared case-insensitively.
-# Usage: foundation__select_resolve ITEM
-foundation__select_resolve() {
-	local i key keys
-	for ((i = 0; i < ${#FOUNDATION__SEL_KEYS[@]}; i++)); do
-		IFS=$'\037' read -r -a keys <<<"${FOUNDATION__SEL_KEYS[i]}"
-		for key in "${keys[@]}"; do
-			if foundation_ieq "$key" "$1"; then
-				printf '%s' "${FOUNDATION__SEL_VALUES[i]}"
-				return 0
-			fi
+# A setting of config/menu.conf as a whole number, or DEFAULT when it is missing or is none.
+# Usage: foundation__menu_setting KEY DEFAULT
+foundation__menu_setting() {
+	local file value=''
+	declare -F conf_value >/dev/null || foundation_load config || return 1
+	file=$(conf_path menu.conf) && value=$(conf_value "$file" "$1")
+	foundation_whole_number "$value" 0 999999 || value=$2
+	printf '%s' "$((10#$value))"
+}
+
+# The options a typed REPLY names, as positions in FOUNDATION__SEL_PICKED, each once and in the
+# order given. The whole line is tried as one name first, so a name with a space can be typed.
+# Fails when an item names no option; those are in FOUNDATION__SEL_INVALID.
+# Usage: foundation__select_answer REPLY
+foundation__select_answer() {
+	local reply items item existing duplicate
+	reply=$(foundation_trim "$1")
+	IFS=$', \t' read -r -a items <<<"$reply"
+	[ ${#items[@]} -gt 1 ] && foundation__select_row "$reply" && items=("$reply")
+	FOUNDATION__SEL_PICKED=()
+	FOUNDATION__SEL_INVALID=()
+	for item in "${items[@]}"; do
+		[ -n "$item" ] || continue
+		if ! foundation__select_row "$item"; then
+			FOUNDATION__SEL_INVALID+=("$item")
+			continue
+		fi
+		duplicate=0
+		for existing in ${FOUNDATION__SEL_PICKED[@]+"${FOUNDATION__SEL_PICKED[@]}"}; do
+			[ "${FOUNDATION__SEL_VALUES[existing]}" = "${FOUNDATION__SEL_VALUES[FOUNDATION__SEL_ROW]}" ] && duplicate=1
 		done
+		[ "$duplicate" -eq 1 ] || FOUNDATION__SEL_PICKED+=("$FOUNDATION__SEL_ROW")
 	done
-	return 1
+	[ ${#FOUNDATION__SEL_INVALID[@]} -eq 0 ]
+}
+
+# Prints the value of every option in FOUNDATION__SEL_PICKED. A group stands for everything below
+# it, so an entry whose group is picked too is left out: it would be opened or updated twice.
+foundation__select_print() {
+	local row other depth i covered printed=$'\037'
+	for row in "${FOUNDATION__SEL_PICKED[@]}"; do
+		covered=0
+		depth=${FOUNDATION__SEL_LINES[row]%%$'\t'*}
+		# Up the tree from the option: the nearest line above with a lower depth is its group.
+		for ((i = row - 1; i >= 0 && depth > 0; i--)); do
+			[ "${FOUNDATION__SEL_LINES[i]%%$'\t'*}" -lt "$depth" ] || continue
+			depth=${FOUNDATION__SEL_LINES[i]%%$'\t'*}
+			for other in "${FOUNDATION__SEL_PICKED[@]}"; do [ "$other" -eq "$i" ] && covered=1; done
+		done
+		# Two options with one name are one answer.
+		case $printed in *$'\037'"${FOUNDATION__SEL_VALUES[row]}"$'\037'*) covered=1 ;; esac
+		[ "$covered" -eq 0 ] || continue
+		printed=$printed${FOUNDATION__SEL_VALUES[row]}$'\037'
+		printf '%s\n' "${FOUNDATION__SEL_VALUES[row]}"
+	done
+}
+
+# The option ITEM names, as its position in FOUNDATION__SEL_ROW: the one with that number, else the
+# one spelled exactly like it, else the first one spelled so in any case.
+# Usage: foundation__select_row ITEM
+foundation__select_row() {
+	local item=$1 separator=$'\037' i restore=0 found=1
+	case $item in *"$separator"*) return 1 ;; esac
+	for ((i = 0; i < ${#FOUNDATION__SEL_KEYS[@]}; i++)); do
+		[ "${FOUNDATION__SEL_KEYS[i]%%"$separator"*}" = "$item" ] || continue
+		FOUNDATION__SEL_ROW=$i
+		return 0
+	done
+	for ((i = 0; i < ${#FOUNDATION__SEL_KEYS[@]}; i++)); do
+		case $separator${FOUNDATION__SEL_KEYS[i]}$separator in *"$separator$item$separator"*)
+			FOUNDATION__SEL_ROW=$i
+			return 0
+			;;
+		esac
+	done
+	shopt -q nocasematch || {
+		shopt -s nocasematch
+		restore=1
+	}
+	for ((i = 0; i < ${#FOUNDATION__SEL_KEYS[@]}; i++)); do
+		[[ $separator${FOUNDATION__SEL_KEYS[i]}$separator == *"$separator$item$separator"* ]] || continue
+		FOUNDATION__SEL_ROW=$i
+		found=0
+		break
+	done
+	[ "$restore" -eq 0 ] || shopt -u nocasematch
+	return $found
+}
+
+# The value of the option ITEM names. Usage: foundation__select_resolve ITEM
+foundation__select_resolve() {
+	foundation__select_row "$1" || return 1
+	printf '%s' "${FOUNDATION__SEL_VALUES[FOUNDATION__SEL_ROW]}"
 }
 
 # ---------------------------------------------------------------------------------------------

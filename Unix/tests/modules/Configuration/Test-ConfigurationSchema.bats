@@ -254,3 +254,10 @@ setup() {
 	run "${BASH:-bash}" "$cmd" --quiet
 	[[ $output == *"publish.conf [Sample]: unknown key"* ]]
 }
+
+@test "menu.conf: a size or level that is no whole number is reported" {
+	printf 'page-size many\nopen-levels 2\n' >"$FOUNDATION_CONFIG_DIR/menu.local.conf"
+	run "${BASH:-bash}" "$cmd" --quiet
+	[[ $output == *"menu.conf: page-size [many] is not a whole number"* ]]
+	[[ $output != *"open-levels"* ]]
+}
