@@ -216,15 +216,38 @@ class Terminal:
         self.before = termios.tcgetattr(slave)
         self.slave = slave
         environment = dict(os.environ, TERM="xterm-256color")
+        self.report, report = os.pipe()
+        release, self.release = os.pipe()
         self.process = os.fork()
         if self.process == 0:
+            os.close(self.release)
+            self.lead(slave, command, environment, report, release)
+        os.close(report)
+        os.close(release)
+        # A blocked system call would hold up the whole run: stops, and says where it stood.
+        faulthandler.dump_traceback_later(60, exit=True)
+
+    def lead(self, slave, command, environment, report, release):
+        """The process the terminal belongs to: runs the script, reports its status and stays until it is
+        released, since macOS takes the terminal away from everyone when this process ends."""
+        try:
             os.setsid()
             fcntl.ioctl(slave, termios.TIOCSCTTY, 0)
-            os.dup2(slave, 0)
-            os.dup2(self.output.fileno(), 1)
-            os.dup2(slave, 2)
-            os.closerange(3, 256)
-            os.execvpe(command[0], command, environment)
+            script = os.fork()
+            if script == 0:
+                os.dup2(slave, 0)
+                os.dup2(self.output.fileno(), 1)
+                os.dup2(slave, 2)
+                os.closerange(3, 256)
+                os.execvpe(command[0], command, environment)
+            signal.signal(signal.SIGINT, signal.SIG_IGN)
+            signal.signal(signal.SIGQUIT, signal.SIG_IGN)
+            status = os.waitpid(script, 0)[1]
+            status = -os.WTERMSIG(status) if os.WIFSIGNALED(status) else os.WEXITSTATUS(status)
+            os.write(report, str(status).encode())
+            os.read(release, 1)
+        finally:
+            os._exit(1)
 
     def set_size(self, width, height):
         fcntl.ioctl(self.master, termios.TIOCSWINSZ, struct.pack("HHHH", height, width, 0, 0))
@@ -236,6 +259,8 @@ class Terminal:
         try:
             data = os.read(self.master, 65536)
         except OSError:
+            return False
+        if not data:
             return False
         data = self.undecoded + data
         for cut in range(4):
@@ -254,10 +279,8 @@ class Terminal:
 
     def ended(self):
         if self.status is None:
-            process, status = os.waitpid(self.process, os.WNOHANG)
-            if process:
-                self.status = os.waitstatus_to_exitcode(status) if hasattr(os, "waitstatus_to_exitcode") else (
-                    -os.WTERMSIG(status) if os.WIFSIGNALED(status) else os.WEXITSTATUS(status))
+            if select.select([self.report], [], [], 0)[0]:
+                self.status = int(os.read(self.report, 16) or b"1")
                 while self.pump(0.05):
                     pass
         return self.status is not None
@@ -301,11 +324,13 @@ class Terminal:
         while not self.ended() and time.monotonic() < end:
             self.pump(0.02)
         if not self.ended():
-            os.killpg(self.process, signal.SIGKILL)
-            while not self.ended():
-                self.pump(0.02)
             self.status = "running"
         self.restored = termios.tcgetattr(self.slave) == self.before
+        os.killpg(self.process, signal.SIGKILL)
+        while not os.waitpid(self.process, os.WNOHANG)[0]:
+            self.pump(0.02)
+        os.close(self.report)
+        os.close(self.release)
         os.close(self.slave)
         os.close(self.master)
         self.output.close()
@@ -316,8 +341,6 @@ class Terminal:
 
 
 def main(arguments):
-    # A blocked system call would hold up the whole run: stops, and says where it stood.
-    faulthandler.dump_traceback_later(60, exit=True)
     size, arguments = arguments[0], arguments[1:]
     end = arguments.index("--")
     steps, command = arguments[:end], arguments[end + 1:]
