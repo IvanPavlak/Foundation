@@ -6,7 +6,7 @@ on a resize, as Terminal, iTerm2 and WezTerm do.
 Usage: menu-terminal.py WIDTHxHEIGHT STEP... -- BASH-SCRIPT [ARGUMENT...]
 
 A STEP is `key NAMES` (up down left right home end pageup pagedown tab enter space escape backspace
-ctrl-c ctrl-d ctrl-u, or alt-X; several, separated by commas, arrive at once), `type TEXT`, `split
+ctrl-c ctrl-d ctrl-u ctrl-w, or alt-X; several, separated by commas, arrive at once), `type TEXT`, `split
 TEXT` (one byte at a time, with a pause), `size WIDTHxHEIGHT`, `show` (prints the screen), or, as
 the first step only, `mute` (cursor requests get no answer) or `keep-cursor-line` (a resize leaves
 the line with the cursor as it is, as the terminal of VS Code does). Every step but show waits for the menu's next
@@ -15,6 +15,7 @@ finished frame or the script's end, never for a fixed time.
 Prints `status N`, `terminal restored|changed`, one `out VALUE` per line of the script's stdout and
 one `screen LINE` per line the terminal holds, the scrollback included."""
 
+import faulthandler
 import fcntl
 import os
 import pty
@@ -32,7 +33,7 @@ KEYS = {
     "up": "\x1b[A", "down": "\x1b[B", "right": "\x1b[C", "left": "\x1b[D",
     "home": "\x1b[H", "end": "\x1b[F", "pageup": "\x1b[5~", "pagedown": "\x1b[6~",
     "tab": "\t", "enter": "\r", "space": " ", "escape": "\x1b", "backspace": "\x7f",
-    "ctrl-c": "\x03", "ctrl-d": "\x04", "ctrl-u": "\x15",
+    "ctrl-c": "\x03", "ctrl-d": "\x04", "ctrl-u": "\x15", "ctrl-w": "\x17",
 }
 LIMIT = 20
 
@@ -315,6 +316,8 @@ class Terminal:
 
 
 def main(arguments):
+    # A blocked system call would hold up the whole run: stops, and says where it stood.
+    faulthandler.dump_traceback_later(60, exit=True)
     size, arguments = arguments[0], arguments[1:]
     end = arguments.index("--")
     steps, command = arguments[:end], arguments[end + 1:]

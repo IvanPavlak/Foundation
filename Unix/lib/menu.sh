@@ -1,4 +1,7 @@
 # shellcheck shell=bash
+# foundation.sh reads and sets the state below, which shellcheck cannot see across the two files.
+# shellcheck disable=SC2034,SC2154
+#
 # The keys of the shared menu (foundation__select of foundation.sh): moving, ticking and folding with
 # the keyboard, and the drawing that goes with it - the Read-MenuSelection, Step-MenuState,
 # Format-MenuView, Get-MenuRow, Split-ConsoleText and Test-MenuKeyInput of Windows. foundation.sh
@@ -19,6 +22,7 @@
 #   menu__ticked     the ticked options as " 1 3 "
 #   menu__typed      what was typed
 #   menu__done       1 once Enter was pressed
+#   menu__cyan, menu__green, menu__reset   the colours, set by foundation__select_loop
 
 # Reads the options from FOUNDATION__SEL_LINES (DEPTH<TAB>LABEL<TAB>TEXT) and starts the state.
 # DEFAULT-ROW is an option's position or -1; OPEN-LEVELS says how many levels show (0: all).
@@ -73,7 +77,7 @@ menu_rows() {
 }
 
 # What one key does to the state. KEY is up, down, left, right, home, end, pageup, pagedown, tab,
-# enter, escape, backspace, clear (Ctrl+U), or char with the CHARACTER; anything else does nothing.
+# enter, escape, backspace, clear (Ctrl+U), word (Ctrl+W), or char with the CHARACTER; anything else does nothing.
 # JUMP is how far a page key moves. Usage: menu_step KEY CHARACTER JUMP
 menu_step() {
 	local key=$1 character=$2 jump=$3 last current=-1 target='' i position closed
@@ -135,6 +139,12 @@ menu_step() {
 			menu__open=$menu__start_open
 			;;
 		clear) menu__start ;;
+		word)
+			# The last word typed, with the separators behind it.
+			menu__typed=${menu__typed%"${menu__typed##*[! ,]}"}
+			menu__typed=${menu__typed%"${menu__typed##*[ ,]}"}
+			[ -n "$menu__typed" ] || menu__start
+			;;
 		backspace)
 			menu__typed=${menu__typed%?}
 			[ -n "$menu__typed" ] || menu__start
@@ -283,7 +293,7 @@ menu__add_line() {
 	if [ "${1#"$head"}" = "$1" ]; then
 		menu__painted+=("$1")
 	else
-		menu__painted+=("$2$menu__cyan[$menu__green${menu__label[$3]}$menu__cyan]$menu__reset${1#"$head"}")
+		menu__painted+=("$2${menu__cyan}[$menu__green${menu__label[$3]}${menu__cyan}]$menu__reset${1#"$head"}")
 	fi
 }
 
@@ -298,7 +308,7 @@ menu_list() {
 	for ((row = 0; row < shown; row++)); do
 		i=${menu__rows[row]}
 		menu__decorate "$i" "$1"
-		menu__trim_end " $menu__indent[${menu__label[i]}] ${menu__text[i]}$menu__suffix"
+		menu__trim_end " ${menu__indent}[${menu__label[i]}] ${menu__text[i]}$menu__suffix"
 		menu__add_line "$menu__trimmed" " $menu__indent" "$i"
 	done
 	[ "${#menu__rows[@]}" -le "$shown" ] || menu__add_hidden 0 $((${#menu__rows[@]} - shown))
@@ -341,10 +351,10 @@ menu_view() {
 		front=' '
 		[ "$i" -ne "$menu__highlight" ] || front='>'
 		if [ "$menu__multiple" -eq 1 ]; then
-			if [[ $menu__ticked == *" $i "* ]]; then front="$front[x] "; else front="$front[ ] "; fi
+			if [[ $menu__ticked == *" $i "* ]]; then front="${front}[x] "; else front="${front}[ ] "; fi
 		fi
 		front=$front$menu__indent
-		menu_split_text "$front[${menu__label[i]}] ${menu__text[i]}$menu__suffix" $((width > 3 ? width - 1 : 2))
+		menu_split_text "${front}[${menu__label[i]}] ${menu__text[i]}$menu__suffix" $((width > 3 ? width - 1 : 2))
 		menu__trim_end "${menu__split[0]}"
 		line=$menu__trimmed
 		if [ "$i" -eq "$menu__highlight" ]; then
@@ -485,6 +495,7 @@ menu_read_key() {
 		$'\t') menu__key=tab ;;
 		$'\177' | $'\b') menu__key=backspace ;;
 		$'\025') menu__key=clear ;;
+		$'\027') menu__key=word ;;
 		$'\004') menu__key=eof ;;
 		$'\033')
 			# The rest of a key's sequence follows at once; after the Escape key nothing does.
@@ -500,7 +511,7 @@ menu_read_key() {
 					;;
 				'[') while menu__next_character 0.05; do
 					sequence=$sequence$menu__character
-					[[ $menu__character != [[:alpha:]~@^$] ]] || break
+					case $menu__character in [[:alpha:]~@^\$]) break ;; esac
 				done ;;
 				O)
 					menu__next_character 0.05 && sequence=$menu__character

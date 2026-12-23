@@ -764,8 +764,10 @@ foundation_title_has_segment() {
 #
 #   Enter workspace(s) or press [Enter] to open default workspace (default: Example):
 #
-# An answer is one or more numbers or names (case-insensitive), separated by spaces or commas;
-# each option is printed once, in the order given. Any invalid item re-prompts with the offending
+# It is driven with the keys (menu.sh) or typed. A typed answer is one or more numbers or names,
+# separated by spaces or commas: the whole line is tried as one name first, then each item as the
+# position in the menu, the exact spelling and any case. Each option is printed once, in the order
+# given, and one picked together with the group above it is left to the group. Any invalid item re-prompts with the offending
 # entries listed, as on Windows. An empty answer prints the default when there is one
 # (FOUNDATION_SELECTION_DEFAULT, an option's number or name, set for one call:
 # `FOUNDATION_SELECTION_DEFAULT=2 foundation_resolve_selection ...`, the -DefaultOptionIndex of
@@ -1054,6 +1056,7 @@ foundation__select() {
 
 # foundation__select once it is known how the answer comes, HOW being keys or typed.
 # Usage: foundation__select_loop HOW TITLE PROMPT ALLOW-EMPTY MULTI STYLE
+# shellcheck disable=SC2034,SC2154 # the menu__* state belongs to menu.sh
 foundation__select_loop() {
 	local how=$1 title=$2 prompt=$3 allow_empty=$4 multi=$5 style=$6
 	local cyan='' green='' red='' reset=''

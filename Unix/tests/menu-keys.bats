@@ -94,7 +94,11 @@ count() { printf '%s\n' "$output" | grep -cxF -- "screen $1" || true; }
 
 @test "one copy of the menu through every resize, whichever way the terminal treats the prompt" {
 	local first
-	for first in "key down" keep-cursor-line; do
+	for first in "key down" keep-cursor-line vscode; do
+		if [ "$first" = vscode ]; then
+			export TERM_PROGRAM=vscode
+			first=keep-cursor-line
+		fi
 		menu 90x40 "printf 'above %s\n' 1 2 3 4 5 6 >&2; $long" "$first" "key down" "size 33x40" "size 80x40" "key down" "size 24x40" "size 70x24" "size 90x40" "key end" "key enter"
 		[[ $output == *"status 0"* ]]
 		[ "$(picked)" = 120 ]
@@ -147,6 +151,21 @@ count() { printf '%s\n' "$output" | grep -cxF -- "screen $1" || true; }
 	[ "$(picked)" = Gamma ]
 }
 
+@test "an answer typed ahead with its Enter needs no cursor position" {
+	menu 80x24 "echo ready >&2; sleep 0.5; $flat" mute "split $(printf '2\r')"
+	[ "$(picked)" = Beta ]
+}
+
+@test "menu.conf reaches the menu: the page size and the open levels" {
+	copy_fixture_config
+	printf 'page-size 2\nopen-levels 0\n' >"$FOUNDATION_CONFIG_DIR/menu.local.conf"
+	menu 80x24 "$flat" "key end" "key enter"
+	[ "$(picked)" = Gamma ]
+	[ "$(count ' ... 1 more')" -eq 1 ]
+	menu 80x24 "$tree" "key down" "key down" "key enter"
+	[ "$(picked)" = AI.Claude ]
+}
+
 @test "names with accents, wide characters and marks of their own keep the menu in one piece" {
 	menu 60x24 'foundation_resolve_selection "[Things]" "" 0 1 "日本語テスト" $'"'c\\314\\214aj'"' "emoji 😀"' "key down" "size 30x24" "key down" "size 60x24" "key down" "key enter"
 	[ "$(picked)" = "emoji 😀" ]
@@ -159,5 +178,14 @@ count() { printf '%s\n' "$output" | grep -cxF -- "screen $1" || true; }
 	menu 90x45 "$long" "key end" "size 24x24" "key escape" "key down" "key escape" "size 90x45" "key down" "key enter"
 	[ "$(count ' [2] 101')" -eq 1 ]
 	[ "$(count '[Things]')" -eq 1 ]
+	[[ $output != *"Up/Down"* ]]
+}
+
+@test "VS Code keeps the prompt's rows even where its last row would be as long at both widths" {
+	export TERM_PROGRAM=vscode
+	menu 60x40 "printf 'above %s\n' 1 2 3 >&2; $long" keep-cursor-line "key down" "size 20x40" "size 60x40" "key down" "key enter"
+	[ "$(picked)" = 101 ]
+	[ "$(count '[Things]')" -eq 1 ]
+	[ "$(count 'above 3')" -eq 1 ]
 	[[ $output != *"Up/Down"* ]]
 }

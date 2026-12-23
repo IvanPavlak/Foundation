@@ -32,6 +32,7 @@ together) to check them against each other.
 | [`shell.conf`](../../configuration.md#shellconf) | every line | none | Every line is a kind it knows with a value that kind takes; a `key` line names a known key and a known PSReadLine function or a zle widget name |
 | [`theme.conf`](../../configuration.md#files) | `list-color KEY COLOR` | none | The key is an eza colour key or one of its friendly names, the colour a name, 0-255 or `#RRGGBB` |
 | [`publish.conf`](../../configuration.md#publishconf) | `default KEY VALUE`, `step NAME STATE`, `[Project]` sections | the defaults and `[ExampleProject]` | Every line before the first section is a known `default` key or `step` name with a state it takes; every section is a project of `projects.conf` and holds known keys only |
+| [`menu.conf`](../../configuration.md#menuconf) | `page-size`, `open-levels` | `15`, `1` | Each is a whole number |
 | [`git.conf`](../../configuration.md#files) | `name`, `email` | none | A note (not a problem) when neither these lines nor the global git config hold the identity |
 
 `apps.conf`, `docker.conf`, `pdfs.conf`, `zones.conf` and `browser-groups.conf` are read only as

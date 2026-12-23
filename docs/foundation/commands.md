@@ -62,7 +62,8 @@ typing:
 | Tab | opens every group, or closes them all when all are open |
 | Escape | back to the start: nothing typed or ticked, the groups as they came up |
 | Ctrl+C | ends the command |
-| Ctrl+U, Ctrl+D | clear what is typed; cancel the menu when nothing is typed |
+| Ctrl+U, Ctrl+W | clear what is typed; erase its last word |
+| Ctrl+D | cancels the menu when nothing is typed |
 
 A menu shows 15 options at a time and the top groups only; `page-size` and `open-levels` of
 [menu.conf](configuration.md#menuconf) change that. Resizing the window draws the menu again in

@@ -70,6 +70,10 @@ lines() { printf '%s\n' "${menu__plain[@]}"; }
 1;1;x_backspace;1||
 1;1;down_backspace;1||
 1;1;x_y_clear;1||
+1;-1;x_y_word;-1||
+1;-1;x_,_y_word;-1||x,
+1;-1;x_,_y_,_word;-1||x,
+1;1;word;1||
 1;-1;right;-1||
 1;-1;tab;-1||
 ROWS
@@ -190,6 +194,13 @@ ROWS
 	[ "${#menu__split[@]}" -eq 1 ]
 	menu_split_text '' 5
 	[ "${#menu__split[@]}" -eq 1 ]
+}
+
+@test "spaces at the end of a line are dropped, the others stay" {
+	menu__trim_end " a  b   "
+	[ "$menu__trimmed" = " a  b" ]
+	menu__trim_end "   "
+	[ -z "$menu__trimmed" ]
 }
 
 @test "a tab or a line break in a name becomes a space" {
