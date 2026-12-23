@@ -82,8 +82,8 @@ Bootstrap asks what it needs to know at the start, so the rest of the run can be
 |---|---|
 | this Mac's new name, when the current one is not in `machines.conf` | RenameMachine |
 | Rosetta 2's licence, when it is not installed | Rosetta |
-| the Terms of Service of the conda channels, when an environment is missing and the terms are not accepted or were updated; on a Mac without conda, when a Brewfile installs `miniconda` or `anaconda` | CondaEnvironments |
-| the GitHub username and token, when the file is not configured yet; Enter skips the step | NuGetConfig, NpmConfig |
+| the Terms of Service of the conda channels, when an environment is missing or `update-base` is on, and the terms are not accepted or were updated; on a Mac without conda, when a Brewfile installs `miniconda` or `anaconda` | CondaEnvironments |
+| the GitHub token (for NuGet the username too), when the file is not configured yet; Enter skips the step | NuGetConfig, NpmConfig |
 | the question of a `[PersonalSteps]` command that has one | PersonalSteps |
 | whether to log out when everything is done; after a failed or skipped step a Yes is asked again | Logout |
 

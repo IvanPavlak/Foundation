@@ -246,7 +246,11 @@ changes() { grep -E '^conda (env create|env remove|install|update)' "$BATS_TEST_
 # One channel of `conda tos --json`. Usage: terms NAME ACCEPTED OUTDATED
 terms() { printf '  "https://repo.example.invalid/%s": {\n    "text": "TERMS {1}",\n    "tos_accepted": %s,\n    "outdated": %s\n  },\n' "$1" "$2" "$3"; }
 accepted() { sed -n 's/^conda tos accept .*--channel //p' "$BATS_TEST_TMPDIR/tool.log"; }
-info_of() { printf '{\n  "channels": [\n'; printf '    "https://repo.example.invalid/%s/noarch",\n' "$@"; printf '    "https://conda.example.invalid/x/noarch"\n  ],\n  "other": 1\n}\n'; }
+info_of() {
+	printf '{\n  "channels": [\n'
+	printf '    "https://repo.example.invalid/%s/noarch",\n' "$@"
+	printf '    "https://conda.example.invalid/x/noarch"\n  ],\n  "other": 1\n}\n'
+}
 
 @test "pending terms: Yes accepts them for the channels in use only, then creates" {
 	conf "directory $envs" "env One"

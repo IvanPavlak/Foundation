@@ -165,6 +165,9 @@ renamed_to() { # COMPUTER-NAME LOCAL-NAME
 	[ -z "$answer" ]
 	run "${BASH:-bash}" "$cmd" --answers <<<"$answer"
 	[ "$status" -eq 0 ]
+	# A NAME is no question either.
+	run "${BASH:-bash}" "$cmd" New-Name --ask-only
+	[ "$status" -eq 1 ]
 	current_name Work-PC
 	run "${BASH:-bash}" "$cmd" --ask-only
 	[ "$status" -eq 1 ]

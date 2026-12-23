@@ -53,6 +53,9 @@ done
 # Only the question shows, on stderr; the answer goes to the real stdout, kept as descriptor 4.
 if [ "$ask_only" -eq 1 ]; then exec 4>&1 >/dev/null; fi
 
+# A name given is no question.
+[ "$ask_only" -eq 0 ] || [ -z "$name" ] || exit 1
+
 command -v scutil >/dev/null 2>&1 || foundation_die "scutil is required (macOS only)"
 file=$(conf_path machines.conf) || foundation_die "Missing Unix/config/machines.conf"
 configured=()
