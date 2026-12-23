@@ -92,6 +92,12 @@ menu() {
 	[ "$PICKED" = Beta ]
 }
 
+@test "two options that give the same value are one answer" {
+	answers "1 2 3"
+	menu foundation_resolve_selection T '' 0 1 Same Same Other
+	[ "$PICKED" = "Same|Other" ]
+}
+
 @test "a number is the position, then the exact spelling wins, then any case" {
 	answers "2"
 	menu foundation_resolve_selection T '' 0 0 2 Other

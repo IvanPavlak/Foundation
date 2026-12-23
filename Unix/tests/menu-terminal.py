@@ -6,13 +6,14 @@ on a resize, as Terminal, iTerm2 and WezTerm do.
 Usage: menu-terminal.py WIDTHxHEIGHT STEP... -- BASH-SCRIPT [ARGUMENT...]
 
 A STEP is `key NAMES` (up down left right home end pageup pagedown tab enter space escape backspace
-ctrl-c ctrl-d ctrl-u ctrl-w, or alt-X; several, separated by commas, arrive at once), `type TEXT`, `split
-TEXT` (one byte at a time, with a pause), `size WIDTHxHEIGHT`, `show` (prints the screen), or, as
-the first step only, `mute` (cursor requests get no answer) or `keep-cursor-line` (a resize leaves
-the line with the cursor as it is, as the terminal of VS Code does). Every step but show waits for the menu's next
-finished frame or the script's end, never for a fixed time.
+ctrl-c ctrl-d ctrl-u ctrl-w ctrl-z, or alt-X; several, separated by commas, arrive at once), `type TEXT`, `split
+TEXT` (one byte at a time, with a pause), `size WIDTHxHEIGHT`, `signal NAME` (to the script and its
+children), `show` (prints the screen, and whether Ctrl+Z is on), or, as the first step only, `mute` (cursor
+requests get no answer), `late` (an answer after 1.1 seconds), `typed` (the menu is expected to be
+answered by typing only) or `keep-cursor-line` (a resize leaves the line with the cursor as it is, as
+the terminal of VS Code does). A step waits for the menu's next finished frame or the script's end.
 
-Prints `status N`, `terminal restored` or `terminal changed: WHAT`, one `out VALUE` per line of the script's stdout and
+Prints `status N`, `requests N` (how often the cursor was asked for), `terminal restored` or `terminal changed: WHAT`, one `out VALUE` per line of the script's stdout and
 one `screen LINE` per line the terminal holds, the scrollback included."""
 
 import faulthandler
@@ -33,7 +34,7 @@ KEYS = {
     "up": "\x1b[A", "down": "\x1b[B", "right": "\x1b[C", "left": "\x1b[D",
     "home": "\x1b[H", "end": "\x1b[F", "pageup": "\x1b[5~", "pagedown": "\x1b[6~",
     "tab": "\t", "enter": "\r", "space": " ", "escape": "\x1b", "backspace": "\x7f",
-    "ctrl-c": "\x03", "ctrl-d": "\x04", "ctrl-u": "\x15", "ctrl-w": "\x17",
+    "ctrl-c": "\x03", "ctrl-d": "\x04", "ctrl-u": "\x15", "ctrl-w": "\x17", "ctrl-z": "\x1a",
 }
 LIMIT = 20
 
@@ -220,9 +221,10 @@ class Screen:
 
 
 class Terminal:
-    def __init__(self, width, height, command, mute=False):
+    def __init__(self, width, height, command, mute=False, late=False):
         self.screen = Screen(width, height)
         self.mute = mute
+        self.late, self.held, self.due = late, "", 0
         self.status = None
         self.output = tempfile.NamedTemporaryFile(delete=False)
         self.undecoded = b""
@@ -260,8 +262,14 @@ class Terminal:
                 os.closerange(3, 256)
                 os.execvpe(command[0], command, environment)
             signal.signal(signal.SIGINT, signal.SIG_IGN)
-            signal.signal(signal.SIGQUIT, signal.SIG_IGN)
-            status = os.waitpid(script, 0)[1]
+            for name in (signal.SIGQUIT, signal.SIGTERM, signal.SIGHUP):
+                signal.signal(name, signal.SIG_IGN)
+            ended = 0
+            while not ended:
+                ended, status = os.waitpid(script, os.WNOHANG)
+                # Readable without a word means that the other side is gone: nothing may outlive it.
+                if not ended and select.select([release], [], [], 0.01)[0]:
+                    os.killpg(0, signal.SIGKILL)
             status = -os.WTERMSIG(status) if os.WIFSIGNALED(status) else os.WEXITSTATUS(status)
             os.write(report, str(status).encode())
             os.read(release, 1)
@@ -273,6 +281,9 @@ class Terminal:
 
     def pump(self, seconds):
         """Takes in what comes within SECONDS; returns whether anything did."""
+        if self.held and time.monotonic() > self.due:
+            os.write(self.master, self.held.encode())
+            self.held = ""
         if not select.select([self.master], [], [], seconds)[0]:
             return False
         try:
@@ -292,7 +303,9 @@ class Terminal:
             text, cut = data.decode(errors="replace"), 0
         self.undecoded = data[len(data) - cut:] if cut else b""
         answer = self.screen.feed(text)
-        if answer and not self.mute:
+        if answer and self.late:
+            self.held, self.due = answer, time.monotonic() + 1.1
+        elif answer and not self.mute:
             os.write(self.master, answer.encode())
         return True
 
@@ -333,6 +346,8 @@ class Terminal:
                 return
             self.screen.resize(width, height)
             self.set_size(width, height)
+        elif name == "signal":
+            os.killpg(self.process, getattr(signal, "SIG" + value))
         else:
             raise SystemExit("menu-terminal: unknown step %r" % name)
         self.wait_frame(frames)
@@ -344,7 +359,13 @@ class Terminal:
             self.pump(0.02)
         if not self.ended():
             self.status = "running"
-        self.changes = changes(self.before, termios.tcgetattr(self.slave))
+        # A script that was killed can end before its child has put the terminal back.
+        end = time.monotonic() + 1
+        while True:
+            self.changes = changes(self.before, termios.tcgetattr(self.slave))
+            if not self.changes or time.monotonic() > end:
+                break
+            self.pump(0.02)
         os.killpg(self.process, signal.SIGKILL)
         while not os.waitpid(self.process, os.WNOHANG)[0]:
             self.pump(0.02)
@@ -365,14 +386,18 @@ def main(arguments):
     steps, command = arguments[:end], arguments[end + 1:]
     mute = steps[:1] == ["mute"]
     keep = steps[:1] == ["keep-cursor-line"]
-    if mute or keep:
+    late = steps[:1] == ["late"]
+    typed = mute or late or steps[:1] == ["typed"]
+    if typed or keep:
         steps = steps[1:]
     width, height = map(int, size.split("x"))
-    terminal = Terminal(width, height, [os.environ.get("BASH", "bash"), "-c", command[0], "menu", *command[1:]], mute)
+    terminal = Terminal(width, height, [os.environ.get("BASH", "bash"), "-c", command[0], "menu", *command[1:]], mute, late)
     terminal.screen.keep_cursor_line = keep
-    if mute:
+    if typed:
         end = time.monotonic() + LIMIT
-        while not any("ready" in line or line.endswith(":") for line in terminal.screen.lines()) and time.monotonic() < end:
+        while time.monotonic() < end:
+            if not terminal.held and any("ready" in line or line.endswith(":") for line in terminal.screen.lines()):
+                break
             terminal.pump(0.02)
     else:
         terminal.wait_frame(1)
@@ -381,12 +406,15 @@ def main(arguments):
         if name == "show":
             for line in terminal.screen.view():
                 print("show " + line)
-        elif mute:
+            suspend = termios.tcgetattr(terminal.slave)[6][termios.VSUSP]
+            print("suspend " + ("on" if suspend == b"\x1a" else "off"))
+        elif typed:
             terminal.send(KEYS["enter"] if value == "enter" else value)
         else:
             terminal.step(name, value)
     status, output = terminal.finish()
     print("status %s" % status)
+    print("requests %d" % terminal.screen.requests)
     print("terminal " + ("changed: " + ", ".join(terminal.changes) if terminal.changes else "restored"))
     for line in output:
         print("out " + line)

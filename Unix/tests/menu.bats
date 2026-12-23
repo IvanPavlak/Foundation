@@ -149,9 +149,9 @@ ROWS
 	[ "$(lines)" = " [1] One
  [2] Two
  ... 2 more" ]
-	flat 1 -1 0 One Two Three Four
+	flat 1 -1 0 $(seq 101 140)
 	menu_list all
-	[ "${#menu__plain[@]}" -eq 4 ]
+	[ "${#menu__plain[@]}" -eq 40 ]
 }
 
 @test "the view: pointer, ticks inside a closed group, and what is hidden above and below" {

@@ -42,6 +42,11 @@ count() { printf '%s\n' "$output" | grep -cxF -- "screen $1" || true; }
 	[[ $output != *"Up/Down"* ]]
 }
 
+@test "two ticked options that give the same value are one answer" {
+	menu 80x24 'foundation_resolve_selection T "" 0 1 Same Same Other' "key down,space,down,space,down,space" "key enter"
+	[ "$(picked)" = "Same|Other" ]
+}
+
 @test "a menu for one ignores Space and picks the highlight" {
 	menu 80x24 'foundation_resolve_selection T "" 0 0 Alpha Beta Gamma' "key down" "key space" "key down" "key enter"
 	[ "$(picked)" = Beta ]
@@ -188,4 +193,55 @@ count() { printf '%s\n' "$output" | grep -cxF -- "screen $1" || true; }
 	[ "$(count '[Things]')" -eq 1 ]
 	[ "$(count 'above 3')" -eq 1 ]
 	[[ $output != *"Up/Down"* ]]
+}
+
+@test "a window under 20 columns or 8 rows, a dumb terminal and a pipe get the typed menu" {
+	local size script
+	while IFS='|' read -r size script; do
+		menu "$size" "$script" typed "type 2" "key enter"
+		[ "$(picked)" = Beta ]
+		[[ $output == *"requests 0"* ]]
+	done <<ROWS
+19x24|$flat
+80x7|$flat
+80x24|TERM=dumb; $flat
+80x24|$flat 2> >(cat >&2)
+ROWS
+	# The smallest window with keys.
+	menu 20x8 "$flat" "key down" "key down" "key enter"
+	[ "$(picked)" = Beta ]
+}
+
+@test "a cursor position that comes too late is not taken for an answer" {
+	menu 80x24 "$flat" late "type 2" "key enter"
+	[ "$(picked)" = Beta ]
+	[[ $output != *"Invalid"* ]]
+}
+
+@test "Ctrl+U clears what is typed, Ctrl+W its last word, and Ctrl+Z is off while the menu is open" {
+	menu 80x24 "$flat" "type 9 9" "key ctrl-u" "type 2" "key enter"
+	[ "$(picked)" = Beta ]
+	menu 80x24 "$flat" "type gamma 9" "key ctrl-w" "key enter"
+	[ "$(picked)" = Gamma ]
+	menu 80x24 "$flat" "key down" show "key enter"
+	[[ $output == *"suspend off"* ]]
+	[[ $output == *"terminal restored"* ]]
+}
+
+@test "a menu that is ended from outside puts the terminal back" {
+	local name
+	for name in TERM HUP QUIT; do
+		menu 80x24 "$flat; echo went on" "key down" "signal $name"
+		[[ $output == *"terminal restored"* ]]
+		# bash itself ignores QUIT, so only the menu ends and the script goes on.
+		[ "$name" = QUIT ] || [ -z "$(picked)" ]
+		[[ $(picked) != *Alpha* ]]
+	done
+}
+
+@test "a command started in the C locale still counts characters, not bytes" {
+	menu 40x24 'export LC_ALL=C; foundation_resolve_selection "[Things]" "" 0 1 "日本語テスト日本語テスト日本語" Beta' "key down" show "key down" "key enter"
+	[[ $output == *"show >[ ] [1] 日本語テスト日本語テスト日本"* ]]
+	[ "$(picked)" = Beta ]
+	[ "$(count '[Things]')" -eq 1 ]
 }
