@@ -12,7 +12,7 @@ the first step only, `mute` (cursor requests get no answer) or `keep-cursor-line
 the line with the cursor as it is, as the terminal of VS Code does). Every step but show waits for the menu's next
 finished frame or the script's end, never for a fixed time.
 
-Prints `status N`, `terminal restored|changed`, one `out VALUE` per line of the script's stdout and
+Prints `status N`, `terminal restored` or `terminal changed: WHAT`, one `out VALUE` per line of the script's stdout and
 one `screen LINE` per line the terminal holds, the scrollback included."""
 
 import faulthandler
@@ -36,6 +36,21 @@ KEYS = {
     "ctrl-c": "\x03", "ctrl-d": "\x04", "ctrl-u": "\x15", "ctrl-w": "\x17",
 }
 LIMIT = 20
+
+
+def changes(before, after):
+    """The terminal settings that differ, as `NAME OLD NEW`. PENDIN is left out: BSD and macOS set it
+    themselves when line input comes back, and clear it with the next read."""
+    names = ["iflag", "oflag", "cflag", "lflag", "ispeed", "ospeed"]
+    pending = getattr(termios, "PENDIN", 0x20000000 if sys.platform == "darwin" else 0)
+    result = []
+    for name, old, new in zip(names, before, after):
+        if name == "lflag":
+            old, new = old & ~pending, new & ~pending
+        if old != new:
+            result.append("%s %#x %#x" % (name, old, new))
+    result += ["cc[%d] %r %r" % (at, old, new) for at, (old, new) in enumerate(zip(before[6], after[6])) if old != new]
+    return result
 
 
 def cells(character):
@@ -235,6 +250,10 @@ class Terminal:
             fcntl.ioctl(slave, termios.TIOCSCTTY, 0)
             script = os.fork()
             if script == 0:
+                # A suite that runs in the background ignores both, and bash cannot trap what it
+                # was started with as ignored.
+                signal.signal(signal.SIGINT, signal.SIG_DFL)
+                signal.signal(signal.SIGQUIT, signal.SIG_DFL)
                 os.dup2(slave, 0)
                 os.dup2(self.output.fileno(), 1)
                 os.dup2(slave, 2)
@@ -325,7 +344,7 @@ class Terminal:
             self.pump(0.02)
         if not self.ended():
             self.status = "running"
-        self.restored = termios.tcgetattr(self.slave) == self.before
+        self.changes = changes(self.before, termios.tcgetattr(self.slave))
         os.killpg(self.process, signal.SIGKILL)
         while not os.waitpid(self.process, os.WNOHANG)[0]:
             self.pump(0.02)
@@ -368,7 +387,7 @@ def main(arguments):
             terminal.step(name, value)
     status, output = terminal.finish()
     print("status %s" % status)
-    print("terminal " + ("restored" if terminal.restored else "changed"))
+    print("terminal " + ("changed: " + ", ".join(terminal.changes) if terminal.changes else "restored"))
     for line in output:
         print("out " + line)
     for line in terminal.screen.lines():
