@@ -1,7 +1,8 @@
 #!/usr/bin/env bats
 # Close-Workspace (cw) against the platform stand-ins: it closes exactly what the record owns -
 # an app whose every window is owned is quit, a shared app only loses its owned windows, and an
-# unrecorded workspace is left alone; a workspace is named, or numbered as in the menu.
+# unrecorded workspace is left alone, the tab a workspace was opened from closes only as the last
+# one of its window; a workspace is named, or numbered as in the menu.
 
 load ../../helpers
 load ../../platform
@@ -163,6 +164,86 @@ setup() {
 	sleep 1
 	! stub_called 'kill-pane' || false
 	stub_called '^aerospace focus --window-id 100$'
+}
+
+# Demo was opened from the shell in pane 5 of window 1, next to its tab in pane 6; the panes given
+# after WINDOW are open there too. That shell runs on STUB_TTY. Usage: opened_from_shell [WINDOW PANE]...
+opened_from_shell() {
+	local panes='{"window_id":1,"tab_id":2,"pane_id":5,"is_active":true,"tab_title":"","title":"zsh","cwd":"file:///x","tty_name":"/dev/ttys005"},{"window_id":1,"tab_id":3,"pane_id":6,"is_active":false,"tab_title":"Demo.API","title":"zsh","cwd":"file:///x","tty_name":"/dev/ttys006"}'
+	while [ $# -gt 0 ]; do
+		panes+=",{\"window_id\":$1,\"tab_id\":$2,\"pane_id\":$2,\"is_active\":false,\"tab_title\":\"\",\"title\":\"zsh\",\"cwd\":\"file:///x\",\"tty_name\":\"/dev/ttys00$2\"}"
+		shift 2
+	done
+	printf '[%s]\n' "$panes" >"$STUB_PANES"
+	export STUB_TTY=ttys005
+	printf 'Demo\tpane\t6\tDemo.API\nDemo\tshell\t5\t4242\n' >>"$FOUNDATION_STATE_DIR/open-workspaces"
+}
+
+@test "the tab the workspace was opened from closes when nothing else is left in its window" {
+	command -v jq >/dev/null 2>&1 || skip "jq is required by the WezTerm driver"
+	# The tab of another window does not hold it back.
+	opened_from_shell 2 7
+	run "${BASH:-bash}" "$cmd" Demo --dry-run
+	[[ $output == *"Would close the tab zsh (the workspace was opened from it)"* ]]
+	! stub_called 'kill-pane' || false
+	run "${BASH:-bash}" "$cmd" Demo
+	[ "$status" -eq 0 ]
+	[[ $output == *"2 tab(s) closed)!"* ]]
+	stub_called 'kill-pane --pane-id 6$'
+	stub_called 'kill-pane --pane-id 5$'
+	! stub_called 'kill-pane --pane-id 7$' || false
+}
+
+@test "the tab the workspace was opened from stays next to a tab the workspace does not own" {
+	command -v jq >/dev/null 2>&1 || skip "jq is required by the WezTerm driver"
+	opened_from_shell 1 7
+	run "${BASH:-bash}" "$cmd" Demo
+	[ "$status" -eq 0 ]
+	stub_called 'kill-pane --pane-id 6$'
+	! stub_called 'kill-pane --pane-id [57]$' || false
+}
+
+@test "the tab the workspace was opened from stays when cw runs in it" {
+	command -v jq >/dev/null 2>&1 || skip "jq is required by the WezTerm driver"
+	opened_from_shell
+	export WEZTERM_PANE=5
+	run "${BASH:-bash}" "$cmd" Demo
+	[ "$status" -eq 0 ]
+	stub_called 'kill-pane --pane-id 6$'
+	sleep 1
+	! stub_called 'kill-pane --pane-id 5$' || false
+}
+
+@test "a pane whose recorded shell has ended is not the one the workspace was opened from" {
+	command -v jq >/dev/null 2>&1 || skip "jq is required by the WezTerm driver"
+	opened_from_shell
+	unset STUB_TTY
+	run "${BASH:-bash}" "$cmd" Demo
+	[ "$status" -eq 0 ]
+	stub_called 'kill-pane --pane-id 6$'
+	! stub_called 'kill-pane --pane-id 5$' || false
+}
+
+@test "the tab the workspace was opened from stays when another open workspace owns it" {
+	command -v jq >/dev/null 2>&1 || skip "jq is required by the WezTerm driver"
+	opened_from_shell
+	printf 'Other\tpane\t5\tzsh\nOther\tmeta\talongside\n' >>"$FOUNDATION_STATE_DIR/open-workspaces"
+	run "${BASH:-bash}" "$cmd" Demo
+	[ "$status" -eq 0 ]
+	stub_called 'kill-pane --pane-id 6$'
+	! stub_called 'kill-pane --pane-id 5$' || false
+}
+
+@test "the tab two workspaces were opened from closes with the last of them" {
+	command -v jq >/dev/null 2>&1 || skip "jq is required by the WezTerm driver"
+	opened_from_shell
+	printf 'Other\tshell\t5\t4242\n' >>"$FOUNDATION_STATE_DIR/open-workspaces"
+	run "${BASH:-bash}" "$cmd" Demo
+	[ "$status" -eq 0 ]
+	! stub_called 'kill-pane --pane-id 5$' || false
+	run "${BASH:-bash}" "$cmd" Other
+	[ "$status" -eq 0 ]
+	stub_called 'kill-pane --pane-id 5$'
 }
 
 @test "a workspace open twice: the menu labels each instance, a label closes one, a name both" {

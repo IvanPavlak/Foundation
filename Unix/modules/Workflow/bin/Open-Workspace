@@ -260,7 +260,9 @@ trap 'rm -rf "$run_dir"' EXIT
 # panes that appeared, plus windows the layout adopted (except the apps Kill-All keeps, such as
 # the terminal this was typed in) - and its benchmark row. Called once per workspace: after its
 # actions, or before an action that closes the tab this runs in.
+# It ends with the tabs of the record it replaces that are still open, and the shell it was typed in.
 record_open() {
+	previous_tabs=''
 	pre_windows=" $(tr '\n' ' ' <"$run_dir/pre-windows") "
 	placed=" $(tr '\n' ' ' <"$run_dir/placed") "
 	keep_file=$(conf_path kill-all.conf) || keep_file=''
@@ -276,6 +278,9 @@ record_open() {
 	if [ "$alongside" -eq 1 ]; then
 		record_key=$(state_next_key "$name")
 	else
+		previous_tabs=$(while IFS= read -r previous_key; do
+			state_entries "$previous_key" | awk -F'\t' '$1 == "pane" || $1 == "shell"'
+		done < <(state_instances "$name"))
 		state_forget_workspace "$name"
 		record_key=$name
 	fi
@@ -299,6 +304,7 @@ record_open() {
 				case $pre_panes in *" $pane "*) continue ;; esac
 				printf 'pane\t%s\t%s\n' "$pane" "$tab_title"
 			done < <(wt_panes)
+			[ "$alongside" -eq 1 ] || record_earlier_tabs "$(wt_panes)"
 		fi
 		[ "$alongside" -eq 1 ] && printf 'meta\talongside\n'
 	} | state_replace "$record_key"
@@ -307,6 +313,43 @@ record_open() {
 	[ "$alongside" -eq 1 ] && bench_mode=Alongside
 	benchmark_record "$name" $(($(foundation_now_ms) - ws_start)) "$actions_ms" "$layout_ms" "$run_dir/layout-timings" "$bench_mode"
 	recorded=1
+}
+
+# Opening a workspace again leaves its open project tabs alone, so they are not new panes: those of
+# the record it replaces ($previous_tabs) are kept, found by id and tab title (ids start over when
+# WezTerm restarts). Then the shell line: the pane this open was typed in, which cw closes when the
+# workspace would leave nothing else in its window. One of the workspace's own tabs is no such
+# shell; typed there, or in another window than the kept tabs, the earlier shell stays the one.
+# PANES is the wt_panes output. Usage: record_earlier_tabs PANES
+record_earlier_tabs() {
+	local kind pane value window kept=' ' windows=' ' shell=$own_pane shell_pid=$PPID
+	while IFS=$'\t' read -r kind pane value; do
+		[ "$kind" = pane ] && [ -n "$value" ] || continue
+		case $pre_panes in *" $pane "*) ;; *) continue ;; esac
+		case $kept in *" $pane "*) continue ;; esac
+		window=$(printf '%s\n' "$1" | awk -F'\t' -v p="$pane" -v t="$value" '$3 == p && $5 == t { print $1; exit }')
+		[ -n "$window" ] || continue
+		printf 'pane\t%s\t%s\n' "$pane" "$value"
+		kept+="$pane "
+		windows+="$window "
+	done <<<"$previous_tabs"
+	case $kept in *" ${shell:-none} "*) shell='' ;; esac
+	window=$(printf '%s\n' "$1" | awk -F'\t' -v p="${shell:-none}" '$3 == p { print $1; exit }')
+	case $windows in
+		*" ${window:-none} "*) ;;
+		*)
+			while IFS=$'\t' read -r kind pane value; do
+				[ "$kind" = shell ] || continue
+				window=$(printf '%s\n' "$1" | awk -F'\t' -v p="$pane" '$3 == p { print $1; exit }')
+				case $windows in *" ${window:-none} "*) ;; *) continue ;; esac
+				wt_pane_hosts "$pane" "$value" || continue
+				shell=$pane
+				shell_pid=$value
+				break
+			done <<<"$previous_tabs"
+			;;
+	esac
+	[ -z "$shell" ] || printf 'shell\t%s\t%s\n' "$shell" "$shell_pid"
 }
 
 # The closing line: the success line of Windows, or, when an action failed, a warning naming the
@@ -483,6 +526,8 @@ for workspace in "${workspaces[@]}"; do
 	# Pre-open capture. The alongside shell's own window and pane count as this open's.
 	printf '%s\n' "$live" | cut -f1 | grep -vxF -- "${FOUNDATION_ALONGSIDE_TERMINAL:-none}" >"$run_dir/pre-windows"
 	if wt_running; then wt_panes | cut -f3 | grep -vxF -- "${FOUNDATION_ALONGSIDE_PANE:-none}" >"$run_dir/pre-panes"; else : >"$run_dir/pre-panes"; fi
+	own_pane=''
+	wt_running && { own_pane=$(wt_own_pane) || own_pane=''; }
 	: >"$run_dir/placed"
 	log_debug "[Open-Workspace] captured $(grep -c . "$run_dir/pre-windows") pre-existing window(s)"
 	rm -f "$run_dir/layout-timings" "$run_dir/layout-early-move"
