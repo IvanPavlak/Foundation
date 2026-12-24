@@ -358,9 +358,9 @@ in_tab() {
 already_open() {
 	in_tab ""
 	jq '. + [
-		{"window_id":1,"tab_id":3,"pane_id":6,"is_active":false,"tab_title":"SampleApi.ROOT","title":"zsh","cwd":"file:///x","tty_name":"/dev/ttys005"},
+		{"window_id":1,"tab_id":3,"pane_id":6,"is_active":false,"tab_title":"SampleApi.ROOT","title":"zsh","cwd":"file:///x","tty_name":"/dev/ttys006"},
 		{"window_id":1,"tab_id":4,"pane_id":7,"is_active":false,"tab_title":"SampleApi.API","title":"zsh","cwd":"file:///x","tty_name":"/dev/ttys007"},
-		{"window_id":2,"tab_id":5,"pane_id":8,"is_active":false,"tab_title":"Mine","title":"zsh","cwd":"file:///x","tty_name":"/dev/ttys005"}
+		{"window_id":2,"tab_id":5,"pane_id":8,"is_active":false,"tab_title":"Mine","title":"zsh","cwd":"file:///x","tty_name":"/dev/ttys008"}
 	]' "$STUB_PANES" >"$STUB_PANES.new"
 	mv "$STUB_PANES.new" "$STUB_PANES"
 	record=$FOUNDATION_STATE_DIR/open-workspaces
@@ -371,9 +371,10 @@ already_open() {
 	command -v jq >/dev/null 2>&1 || skip "jq is required by the WezTerm driver"
 	in_tab ""
 	record=$FOUNDATION_STATE_DIR/open-workspaces
-	run "${BASH:-bash}" "$cmd" Side
+	# The process recorded is the shell w is typed in, which outlives the open.
+	run "${BASH:-bash}" -c 'echo $$ >"$1"; "$2" "$3" Side; status=$?; exit $status' _ "$BATS_TEST_TMPDIR/shell-pid" "${BASH:-bash}" "$cmd"
 	[ "$status" -eq 0 ]
-	grep -qE $'^Side\tshell\t5\t[0-9]+$' "$record"
+	grep -qxF $'Side\tshell\t5\t'"$(cat "$BATS_TEST_TMPDIR/shell-pid")" "$record"
 	FOUNDATION_ALONGSIDE_SHELL=1 run "${BASH:-bash}" "$cmd" Side --alongside
 	[ "$status" -eq 0 ]
 	grep -q '^Side#2' "$record"
@@ -396,7 +397,7 @@ already_open() {
 	command -v jq >/dev/null 2>&1 || skip "jq is required by the WezTerm driver"
 	for typed_in in 6 8; do
 		already_open
-		WEZTERM_PANE=$typed_in run "${BASH:-bash}" "$cmd" Side
+		STUB_PID_TTYS=4242=ttys005 STUB_TTY=ttys00$typed_in WEZTERM_PANE=$typed_in run "${BASH:-bash}" "$cmd" Side
 		[ "$status" -eq 0 ]
 		[ "$(grep $'\tshell\t' "$record")" = $'Side\tshell\t5\t4242' ]
 	done

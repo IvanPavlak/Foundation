@@ -167,7 +167,7 @@ setup() {
 }
 
 # Demo was opened from the shell in pane 5 of window 1, next to its tab in pane 6; the panes given
-# after WINDOW are open there too. That shell runs on STUB_TTY. Usage: opened_from_shell [WINDOW PANE]...
+# after WINDOW are open there too. That shell is process 4242; cw runs outside WezTerm. Usage: opened_from_shell [WINDOW PANE]...
 opened_from_shell() {
 	local panes='{"window_id":1,"tab_id":2,"pane_id":5,"is_active":true,"tab_title":"","title":"zsh","cwd":"file:///x","tty_name":"/dev/ttys005"},{"window_id":1,"tab_id":3,"pane_id":6,"is_active":false,"tab_title":"Demo.API","title":"zsh","cwd":"file:///x","tty_name":"/dev/ttys006"}'
 	while [ $# -gt 0 ]; do
@@ -175,7 +175,7 @@ opened_from_shell() {
 		shift 2
 	done
 	printf '[%s]\n' "$panes" >"$STUB_PANES"
-	export STUB_TTY=ttys005
+	export STUB_PID_TTYS=4242=ttys005
 	printf 'Demo\tpane\t6\tDemo.API\nDemo\tshell\t5\t4242\n' >>"$FOUNDATION_STATE_DIR/open-workspaces"
 }
 
@@ -206,7 +206,7 @@ opened_from_shell() {
 @test "the tab the workspace was opened from stays when cw runs in it" {
 	command -v jq >/dev/null 2>&1 || skip "jq is required by the WezTerm driver"
 	opened_from_shell
-	export WEZTERM_PANE=5
+	export WEZTERM_PANE=5 STUB_TTY=ttys005
 	run "${BASH:-bash}" "$cmd" Demo
 	[ "$status" -eq 0 ]
 	stub_called 'kill-pane --pane-id 6$'
@@ -217,7 +217,8 @@ opened_from_shell() {
 @test "a pane whose recorded shell has ended is not the one the workspace was opened from" {
 	command -v jq >/dev/null 2>&1 || skip "jq is required by the WezTerm driver"
 	opened_from_shell
-	unset STUB_TTY
+	# The pane is still there, on the terminal every other process reports.
+	export STUB_PID_TTYS=4242= STUB_TTY=ttys005
 	run "${BASH:-bash}" "$cmd" Demo
 	[ "$status" -eq 0 ]
 	stub_called 'kill-pane --pane-id 6$'

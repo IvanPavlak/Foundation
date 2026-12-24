@@ -56,10 +56,10 @@ line_of() { # ID
 	command -v jq >/dev/null 2>&1 || skip "jq is required by the WezTerm driver"
 	printf 'Alpha\tshell\t43\t4242\n' >>"$record"
 	echo '[{"window_id":1,"tab_id":7,"pane_id":43,"is_active":true,"tab_title":"","title":"zsh","cwd":"file:///tmp","tty_name":"/dev/ttys001"}]' >"$STUB_PANES"
-	STUB_TTY=ttys001 run "${BASH:-bash}" "$cmd" Alpha
+	STUB_PID_TTYS=4242=ttys001 run "${BASH:-bash}" "$cmd" Alpha
 	[ "$status" -eq 0 ]
 	[[ $(line_of 43) == *live*"opened from"* ]]
-	run "${BASH:-bash}" "$cmd" Alpha
+	STUB_PID_TTYS=4242= STUB_TTY=ttys001 run "${BASH:-bash}" "$cmd" Alpha
 	[[ $(line_of 43) == *gone*"opened from"* ]]
 }
 

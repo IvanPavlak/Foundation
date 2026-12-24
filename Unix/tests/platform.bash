@@ -301,10 +301,17 @@ echo "docker $*" >>"$STUB_LOG"
 exit 0
 SH
 	# ps answers the controlling-terminal question wt_own_pane asks with $STUB_TTY (no terminal,
-	# "??", by default); anything else goes to the real ps.
+	# "??", by default), for a process listed in $STUB_PID_TTYS ("PID=TTY PID=TTY", an empty TTY for
+	# one that has ended) with its own; anything else goes to the real ps.
 	cat >"$STUB_BIN/ps" <<'SH'
 #!/bin/sh
-case "$*" in "-o tty= -p "*) echo "${STUB_TTY:-??}" ;; *) exec /bin/ps "$@" ;; esac
+case "$*" in "-o tty= -p "*) ;; *) exec /bin/ps "$@" ;; esac
+for entry in ${STUB_PID_TTYS:-}; do
+	[ "${entry%%=*}" = "$4" ] || continue
+	echo "${entry#*=}"
+	exit 0
+done
+echo "${STUB_TTY:-??}"
 SH
 	chmod +x "$STUB_BIN"/*
 	export PATH="$STUB_BIN:$PATH"
