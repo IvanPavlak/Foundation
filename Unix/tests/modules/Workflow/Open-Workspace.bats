@@ -6,7 +6,8 @@
 # WezTerm window, shifts the desktops past the other workspaces and marks its record. A fixed
 # Open-Project keeps its project and flags, a rerun from the workspace's own project tab keeps that
 # tab, %SET lines follow the layout set, pre-existing windows the layout placed are adopted unless
-# Kill-All keeps the app, and the default workspace, benchmark off and multi-workspace runs behave.
+# Kill-All keeps the app, the tab a plain open was typed in is recorded, opening a workspace again
+# keeps its open tabs in the record, and the default workspace, benchmark off and multi-workspace runs behave.
 
 load ../../helpers
 load ../../platform
@@ -349,6 +350,57 @@ in_tab() {
 	run "${BASH:-bash}" "$cmd" Rerun SampleApi
 	[ "$status" -eq 0 ]
 	stub_called 'kill-pane --pane-id 5'
+}
+
+# Rerun, already open: its tabs in panes 6 and 7 and the shell in pane 5 share window 1, pane 8 is a
+# shell in window 2; the record also names a tab that is gone and one whose pane id is another
+# tab's now. Usage: already_open
+already_open() {
+	in_tab ""
+	jq '. + [
+		{"window_id":1,"tab_id":3,"pane_id":6,"is_active":false,"tab_title":"SampleApi.ROOT","title":"zsh","cwd":"file:///x","tty_name":"/dev/ttys006"},
+		{"window_id":1,"tab_id":4,"pane_id":7,"is_active":false,"tab_title":"SampleApi.API","title":"zsh","cwd":"file:///x","tty_name":"/dev/ttys007"},
+		{"window_id":2,"tab_id":5,"pane_id":8,"is_active":false,"tab_title":"Mine","title":"zsh","cwd":"file:///x","tty_name":"/dev/ttys008"}
+	]' "$STUB_PANES" >"$STUB_PANES.new"
+	mv "$STUB_PANES.new" "$STUB_PANES"
+	record=$FOUNDATION_STATE_DIR/open-workspaces
+	printf 'Side\tpane\t6\tSampleApi.ROOT\nSide\tpane\t7\tSampleApi.API\nSide\tpane\t9\tSampleApi.GONE\nSide\tpane\t8\tSampleApi.OLD\nSide\tshell\t5\t4242\n' >"$record"
+}
+
+@test "a plain open records the tab it was typed in, an alongside open does not" {
+	command -v jq >/dev/null 2>&1 || skip "jq is required by the WezTerm driver"
+	in_tab ""
+	record=$FOUNDATION_STATE_DIR/open-workspaces
+	# The process recorded is the shell w is typed in, which outlives the open.
+	run "${BASH:-bash}" -c 'echo $$ >"$1"; "$2" "$3" Side; status=$?; exit $status' _ "$BATS_TEST_TMPDIR/shell-pid" "${BASH:-bash}" "$cmd"
+	[ "$status" -eq 0 ]
+	grep -qxF $'Side\tshell\t5\t'"$(cat "$BATS_TEST_TMPDIR/shell-pid")" "$record"
+	FOUNDATION_ALONGSIDE_SHELL=1 run "${BASH:-bash}" "$cmd" Side --alongside
+	[ "$status" -eq 0 ]
+	grep -q '^Side#2' "$record"
+	! grep -qE $'^Side#2\tshell\t' "$record" || false
+}
+
+@test "opening a workspace again keeps the tabs of it that are still open" {
+	command -v jq >/dev/null 2>&1 || skip "jq is required by the WezTerm driver"
+	already_open
+	run "${BASH:-bash}" "$cmd" Side
+	[ "$status" -eq 0 ]
+	[ "$(grep -c $'\tpane\t' "$record")" -eq 2 ]
+	grep -qxF $'Side\tpane\t6\tSampleApi.ROOT' "$record"
+	grep -qxF $'Side\tpane\t7\tSampleApi.API' "$record"
+	grep -qE $'^Side\tshell\t5\t' "$record"
+	! grep -qE $'\tshell\t5\t4242$' "$record" || false
+}
+
+@test "opened again from one of its tabs or another window, it keeps the shell of the first open" {
+	command -v jq >/dev/null 2>&1 || skip "jq is required by the WezTerm driver"
+	for typed_in in 6 8; do
+		already_open
+		STUB_PID_TTYS=4242=ttys005 STUB_TTY=ttys00$typed_in WEZTERM_PANE=$typed_in run "${BASH:-bash}" "$cmd" Side
+		[ "$status" -eq 0 ]
+		[ "$(grep $'\tshell\t' "$record")" = $'Side\tshell\t5\t4242' ]
+	done
 }
 
 @test "a %SET line runs only on the layout set this machine applies, not its machine type" {

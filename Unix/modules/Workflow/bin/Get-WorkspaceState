@@ -9,6 +9,8 @@
 # state_resolve_windows: by id, else re-resolved to the app's recreated or restarted window,
 # shown as "now ID") - so the output is exactly what `cw` would close. A workspace open twice
 # (plain, then --alongside) shows each instance under its label, "Name (alongside, desktop 6)".
+# "opened from" is the tab a plain open was typed in; cw closes it when the workspace would leave
+# nothing else in its window.
 # Without a name every recorded workspace is shown. --raw prints the record lines unchanged (an
 # instance's key is NAME#N). `A,B` names two workspaces; a flag it does not know is an error.
 # Windows-style names: --workspace (-Workspace) is accepted and ignored: the names after it are
@@ -83,6 +85,10 @@ for workspace in "${names[@]}"; do
 				pane)
 					label="tab     ${a:-(untitled)}"
 					case $live_panes in *" $id "*) state=live ;; *) state=gone ;; esac
+					;;
+				shell)
+					label="opened from"
+					if wt_running && wt_pane_hosts "$id" "$a"; then state=live; else state=gone; fi
 					;;
 				*) continue ;;
 			esac

@@ -13,6 +13,9 @@
 # force-killed, as on Windows: an app still running 5 s after the request is reported and left
 # alone (it may be asking to save). The pane cw runs in, when the workspace owns it, closes last
 # (after the summary); either way focus returns to this terminal (Focus-TerminalTab).
+# The tab a plain open was typed in closes as well when it is the only one the workspace would leave
+# in its window. It stays next to other tabs, when cw runs in it, when a workspace that stays open
+# owns it or was typed in it too, or when that shell has ended.
 # Without a name a menu of the open workspaces is shown (empty Enter cancels). A workspace open
 # twice (plain, then --alongside) has a record per instance: the menu offers each, labelled
 # "Name (plain, desktop 1)" / "Name (alongside, desktop 6)"; a bare name closes every instance, a
@@ -121,6 +124,33 @@ own=''
 wt_running && { own=$(wt_own_pane) || own=''; }
 close_own=0
 
+# The panes that go with the selected workspaces, and the ones the others own or were opened from.
+going=' '
+kept=' '
+for i in "${!keys[@]}"; do
+	case " ${selected[*]} " in
+		*" $i "*) going+="$(state_entries "${keys[$i]}" | awk -F'\t' '$1 == "pane" { print $2 }' | tr '\n' ' ')" ;;
+		*) kept+="$(state_entries "${keys[$i]}" | awk -F'\t' '$1 == "pane" || $1 == "shell" { print $2 }' | tr '\n' ' ')" ;;
+	esac
+done
+
+# The pane of the shell line in ENTRIES when it is to close: "PANE<TAB>TITLE". Usage: last_shell ENTRIES
+last_shell() {
+	local pane pid panes
+	IFS=$'\t' read -r pane pid < <(printf '%s\n' "$1" | awk -F'\t' -v OFS='\t' '$1 == "shell" { print $2, $3; exit }')
+	[ -n "$pane" ] && [ "$pane" != "$own" ] || return 1
+	case $going$kept in *" $pane "*) return 1 ;; esac
+	wt_pane_hosts "$pane" "$pid" || return 1
+	panes=$(wt_panes)
+	printf '%s\n' "$panes" | awk -F'\t' -v p="$pane" -v going="$going" '
+		{ window[$3] = $1; if ($3 == p) { w = $1; title = $5 != "" ? $5 : $6 } }
+		END {
+			if (w == "") exit 1
+			for (id in window) if (window[id] == w && id != p && !index(going, " " id " ")) exit 1
+			print p "\t" title
+		}'
+}
+
 for i in "${selected[@]}"; do
 	key=${keys[$i]}
 	entries=$(state_entries "$key")
@@ -150,6 +180,10 @@ for i in "${selected[@]}"; do
 			pane_ids+=("$pane")
 			pane_titles+=("${title:-(untitled)}")
 		done <<<"$entries"
+		if IFS=$'\t' read -r pane title < <(last_shell "$entries"); then
+			pane_ids+=("$pane")
+			pane_titles+=("${title:-(untitled)} (the workspace was opened from it)")
+		fi
 	fi
 
 	if [ "$dry" -eq 1 ]; then

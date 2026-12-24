@@ -55,12 +55,17 @@ wt_panes() {
 # variable counts only when that pane's tty is this process's controlling terminal (the
 # Resolve-HostingTerminalTab of Windows); prints nothing and fails otherwise.
 wt_own_pane() {
+	[ -n "${WEZTERM_PANE:-}" ] && wt_pane_hosts "$WEZTERM_PANE" $$ && printf '%s\n' "$WEZTERM_PANE"
+}
+
+# Does process PID run in pane PANE (its controlling terminal is the pane's)? Pane ids start over
+# when WezTerm restarts, so an id kept for later is only the same pane when its process is too.
+wt_pane_hosts() { # PANE PID
 	local tty
-	[ -n "${WEZTERM_PANE:-}" ] || return 1
-	tty=$(ps -o tty= -p $$ 2>/dev/null | tr -d ' ')
+	tty=$(ps -o tty= -p "$2" 2>/dev/null | tr -d ' ')
 	case $tty in '' | '?' | '??') return 1 ;; esac
 	case $tty in /dev/*) ;; *) tty=/dev/$tty ;; esac
-	wt_panes | awk -F'\t' -v p="$WEZTERM_PANE" -v t="$tty" '$3 == p && $8 == t { print $3; found = 1; exit } END { exit !found }'
+	wt_panes | awk -F'\t' -v p="$1" -v t="$tty" '$3 == p && $8 == t { found = 1; exit } END { exit !found }'
 }
 
 # Window id of a pane.

@@ -52,6 +52,17 @@ line_of() { # ID
 	[[ $(line_of 42) == *live*"tab"*"SampleApi.API"* ]]
 }
 
+@test "the tab a workspace was opened from is live while its shell runs in that pane" {
+	command -v jq >/dev/null 2>&1 || skip "jq is required by the WezTerm driver"
+	printf 'Alpha\tshell\t43\t4242\n' >>"$record"
+	echo '[{"window_id":1,"tab_id":7,"pane_id":43,"is_active":true,"tab_title":"","title":"zsh","cwd":"file:///tmp","tty_name":"/dev/ttys001"}]' >"$STUB_PANES"
+	STUB_PID_TTYS=4242=ttys001 run "${BASH:-bash}" "$cmd" Alpha
+	[ "$status" -eq 0 ]
+	[[ $(line_of 43) == *live*"opened from"* ]]
+	STUB_PID_TTYS=4242= STUB_TTY=ttys001 run "${BASH:-bash}" "$cmd" Alpha
+	[[ $(line_of 43) == *gone*"opened from"* ]]
+}
+
 @test "without AeroSpace every window is gone" {
 	printf '#!/bin/sh\necho "aerospace $*" >>"$STUB_LOG"\nexit 1\n' >"$STUB_BIN/aerospace"
 	run "${BASH:-bash}" "$cmd" Alpha

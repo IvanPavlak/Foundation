@@ -5,6 +5,7 @@
 # File: $FOUNDATION_STATE_DIR/open-workspaces, one owned object per line:
 #   WORKSPACE<TAB>window<TAB>WINDOW-ID<TAB>APP-TOKEN<TAB>BUNDLE<TAB>TITLE
 #   WORKSPACE<TAB>pane<TAB>PANE-ID<TAB>TAB-TITLE
+#   WORKSPACE<TAB>shell<TAB>PANE-ID<TAB>PID    (the pane a plain open was typed in, and its shell)
 #   WORKSPACE<TAB>meta<TAB>alongside           (the workspace was opened --alongside)
 # WORKSPACE is the record key of one instance: the workspace name for the first, NAME#2, NAME#3,
 # ... for each further --alongside open of a workspace already recorded, so a workspace open twice
