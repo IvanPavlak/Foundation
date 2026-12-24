@@ -231,7 +231,7 @@ Get-RepositoryPath                       # the repository root the commands use
 Unix/
 ├── modules/<Module>/ module.conf manifest, bin/ of Verb-Noun executables, optional functions.sh
 │   └── Custom/<Module>/  the fork-owned Custom area, laid out the same - see docs/foundation/custom
-├── lib/             sourced bash: foundation.sh (core), config, steps, repository, apps, layout, project, state, terminal, testrun (Run-Tests),
+├── lib/             sourced bash: foundation.sh (core), menu (the menu keys), config, steps, repository, apps, layout, project, state, terminal, testrun (Run-Tests),
 │   └── drivers/     aerospace.sh, wezterm.sh, inputsource.sh (+ .swift) - the only files that call those tools
 ├── config/          workspaces, layouts/<Type>/<Workspace>_<Type>, projects, browser-groups, apps, zones, machines, kill-all
 ├── shell/           shellrc.sh, the shared interactive rc (zsh on macOS, bash on Linux), aliases;
@@ -256,8 +256,8 @@ config with platform-specific keys, so the Mac keeps its own; the themes stay sh
 ## Menus
 
 Every command that is started without its main argument shows the same numbered menu, a port
-of Windows' Resolve-Selection (`foundation_resolve_selection` in `Unix/lib/foundation.sh`): pick by number
-or name, several at once separated by spaces or commas where the command allows it; invalid
+of Windows' Resolve-Selection (`foundation_resolve_selection` in `Unix/lib/foundation.sh`): pick with the
+arrow keys, Space and Enter ([the keys](commands.md#menus)), or by number or name, several at once separated by spaces or commas where the command allows it; invalid
 entries are listed and asked again. Titles, prompts and what an empty Enter does (default
 workspace, plain browser window, cancel, or "a selection is required") follow each Windows
 function. A name passed as an argument is matched the same way without the menu

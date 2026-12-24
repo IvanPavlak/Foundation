@@ -1,7 +1,8 @@
 #!/usr/bin/env bats
 # The shared menu of lib/foundation.sh, the Resolve-Selection port: numbers and names (any case,
 # spaces or commas), each option once, invalid items and empty answers re-prompting, MULTI 0, the
-# default for Enter, the Yes/No confirmation and the numbered tree of the browser-group menu. The
+# default for Enter, the Yes/No confirmation and the numbered tree of the browser-group menu, all as
+# typed answers (menu.bats and menu-keys.bats cover the keys). The
 # answers come through FOUNDATION_TTY as a pipe, so each prompt reads the next line; names given on
 # the command line resolve the same way, flat or tree, without a menu. The terminal
 # check commands ask before offering a menu follows FOUNDATION_TTY too.
@@ -78,6 +79,37 @@ menu() {
 	[ "$PICKED" = Alpha ]
 }
 
+@test "a whole line is tried as one name before it is split, and separators alone are no answer" {
+	answers "No, just show"
+	menu foundation_resolve_selection T '' 0 1 Yes No "No, just show"
+	[ "$PICKED" = "No, just show" ]
+	answers " , ," "1"
+	menu foundation_resolve_selection T '' 0 1 Alpha Beta
+	[[ $MENU == *"Empty input is not allowed"* ]]
+	[ "$PICKED" = Alpha ]
+	answers " , "
+	FOUNDATION_SELECTION_DEFAULT=2 menu foundation_resolve_selection T '' 0 1 Alpha Beta
+	[ "$PICKED" = Beta ]
+}
+
+@test "two options that give the same value are one answer" {
+	answers "1 2 3"
+	menu foundation_resolve_selection T '' 0 1 Same Same Other
+	[ "$PICKED" = "Same|Other" ]
+}
+
+@test "a number is the position, then the exact spelling wins, then any case" {
+	answers "2"
+	menu foundation_resolve_selection T '' 0 0 2 Other
+	[ "$PICKED" = Other ]
+	answers "beta"
+	menu foundation_resolve_selection T '' 0 0 BETA beta
+	[ "$PICKED" = beta ]
+	answers "Beta"
+	menu foundation_resolve_selection T '' 0 0 BETA beta
+	[ "$PICKED" = BETA ]
+}
+
 @test "without a terminal the menu fails and prints nothing" {
 	export FOUNDATION_TTY=$BATS_TEST_TMPDIR/no-terminal
 	menu foundation_resolve_selection T '' 1 1 Alpha
@@ -110,7 +142,15 @@ menu() {
 	[[ $MENU == *"   [1.1] Claude"* ]]
 	[[ $MENU == *"     [2.1.1] Repo"* ]]
 	[[ $MENU == *"   [2.2] Work"* ]]
-	[ "$PICKED" = "GitHub.Personal.Repo|GitHub.Work|Claude|GitHub" ]
+	# GitHub is picked too and stands for the two below it.
+	[ "$PICKED" = "Claude|GitHub" ]
+	answers "2.1.1 work"
+	menu foundation_resolve_tree_selection T '' 0 1 "${nodes[@]}"
+	[ "$PICKED" = "GitHub.Personal.Repo|GitHub.Work" ]
+	# Decided by where an entry sits, not by the value it prints.
+	answers "1 1.1"
+	menu foundation_resolve_tree_selection T '' 0 1 "${nodes[@]}"
+	[ "$PICKED" = AI ]
 	answers "1.2" "GitHub.Personal"
 	menu foundation_resolve_tree_selection T '' 0 0 "${nodes[@]}"
 	[[ $MENU == *"Invalid selection => [1.2]"* ]]

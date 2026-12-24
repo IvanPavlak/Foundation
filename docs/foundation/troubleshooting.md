@@ -228,6 +228,18 @@ running, `sample PID 3` shows what it is doing.
 
 **Solution:** The question is only asked when `Unix/config/external-tools.conf` says `mode ask`, the tool has a `tool NAME brew|cask PACKAGE` line there, brew is installed, and a terminal can answer: a script, a scheduled run or a pipe that feeds the input gets the message alone. When a command misses several tools and one of them has no `tool` line, none is offered. Run the brew command the message names, or add the line to `external-tools.local.conf`; see [external-tools.conf](configuration.md#external-toolsconf).
 
+### A menu lists everything and ignores the arrow keys
+
+**Problem:** A command shows its menu without the `Up/Down move` line, and an arrow key prints `^[[A` instead of moving.
+
+**Solution:** The menu fell back to typed answers, which work as always: type a number or a name. It does that when its output goes through a pipe (during the Bootstrap run, whose output is also written to a transcript, or after `2>&1 |`), in a window smaller than 20 columns by 8 rows, with `TERM` unset or `dumb`, and in a terminal that does not answer when it is asked for the cursor position (the menu then comes up a second late). Make the window larger or run the command directly in the terminal.
+
+### A resize leaves part of an old menu above the menu
+
+**Problem:** After the window was made lower or narrower while a menu was open, rows of the old menu stand above the current one.
+
+**Solution:** Rows a terminal moved into its scrollback cannot be changed by any program. It happens in a window lower than the menu, and in tmux, which moves rows into its history on a resize and does not bring them back. The menu in view is the right one; `clear` removes the rest.
+
 ### A tool was installed but the command still stops
 
 **Problem:** After a Yes, brew finishes and the command ends with `NAME was installed but is not on PATH`.

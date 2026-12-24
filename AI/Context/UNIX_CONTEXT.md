@@ -33,7 +33,7 @@ lag them; when they disagree, the pages win.
 Unix/
 ├── modules/<Module>/   module.conf manifest, bin/ of Verb-Noun executables, optional functions.sh
 │   └── Custom/<Module>/  the fork-owned Custom area, laid out the same (ships empty)
-├── lib/                sourced bash: foundation.sh (the core every command sources), config,
+├── lib/                sourced bash: foundation.sh (the core every command sources), menu, config,
 │   │                   steps, repository, layout, workspace, project, state, terminal, testrun, ...
 │   └── drivers/        aerospace.sh, wezterm.sh, browserscript.sh, inputsource.sh: the only files
 │                       that call those tools

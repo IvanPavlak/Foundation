@@ -5,7 +5,8 @@ losing local work, by group, by repository name, `--all`, from a menu or for one
 outside the file (`--repository-url URL --local-path DIR`). The configured folder
 (`DIR`) is used except with `--archive` (history-less copies under `archive-root`, the Desktop by
 default) and
-`--in-current-directory` (everything in `./<name>`), as on Windows.
+`--in-current-directory` (everything in `./<name>`), as on Windows. The menu shows the groups folded:
+Right opens one, and a repository picked together with its group counts as part of the group.
 
 > [!NOTE]
 > Every value on this page belongs in the `.local.conf` overlay of its file
