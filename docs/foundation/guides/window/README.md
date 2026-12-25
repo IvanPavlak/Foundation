@@ -19,7 +19,9 @@ workspace layouts and their drawings; see [the module reference](../../modules/W
 ## Commands With No Configuration
 
 [Get-ActiveWindowInfo](Get-ActiveWindowInfo.md),
-[Get-WindowHandle](Get-WindowHandle.md)
+[Get-WindowHandle](Get-WindowHandle.md),
+[Lock-Windows](Lock-Windows.md),
+[Unlock-Windows](Unlock-Windows.md)
 
 ## Related
 

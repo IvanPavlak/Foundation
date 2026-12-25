@@ -47,6 +47,14 @@ there. The **ownership record** (`$XDG_STATE_HOME/foundation`, through `Unix/lib
 only source of truth for what an open owns: the windows and panes it created plus the windows its
 layout adopted.
 
+## Window lock
+
+A window `Kill-All` and `Close-Workspace` leave open until the lock ends: with the sign-in (`login`)
+or with the shell that made it (`session`). A lock is a **pick** (one window, by its id) or a
+**text** (every window that matches, now or later). `windowlock_windows` of `Unix/lib/windowlock.sh`
+is the one answer to "which windows are locked", and whoever closes windows in bulk asks it. A lock
+is no ownership: a locked window belongs to no workspace once its workspace is closed.
+
 ## Layout
 
 `layouts/<Set>/<Workspace>_<Set>.conf`: which window goes on which desktop and zone. AeroSpace

@@ -33,7 +33,7 @@ running, because it is holding a dialog. Other apps that ignore Cmd+Q are killed
     - Default: the base lines: every step on except MoveTerminal, CenterTerminal and ReloadProfile. The survivor audit and the clearing of the Close-Workspace record need Browsers, VisibleWindows and NamedProcesses all on.
     - More detail: [`kill-all.conf`](../../configuration.md#files)
 2. Which apps with windows should always survive?
-    - Options: `keep TOKEN` lines, one per app or role (`keep Obsidian`, `keep Slack`). Finder and the terminal (`Terminal` role, the process running Kill-All) always survive; taking back every `keep` line makes VisibleWindows quit nothing, with a warning.
+    - Options: `keep TOKEN` lines, one per app or role (`keep Obsidian`, `keep Slack`). For a window that has to stay only for a while, [Lock-Windows](../window/Lock-Windows.md) needs no line here, and `--exclude` keeps one for a single run. Finder and the terminal (`Terminal` role, the process running Kill-All) always survive; taking back every `keep` line makes VisibleWindows quit nothing, with a warning.
     - Default: the terminal (`Terminal` role), Finder and AeroSpace.
     - More detail: [`kill-all.conf`](../../configuration.md#files)
 3. Which apps should be quit even without a window?

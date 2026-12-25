@@ -176,7 +176,7 @@ scripts() {
 		Open-Docker Open-Terminal Open-Obsidian Open-SecureBrowser Close-ProjectTerminals Close-Workspace Close-Project \
 		Run-Project Start-Containers Send-WakeOnLan Add-Project Add-Workspace Add-WindowLayout Add-SymbolicLink \
 		Open-Browser Open-VSCode Open-Project Visualize-Layouts GitBranchDeleteAndPrune GitWorktreeRemoveAndPrune \
-		Publish-Project DotnetPublish NpmRunBuild; do
+		Publish-Project DotnetPublish NpmRunBuild Lock-Windows Unlock-Windows; do
 		for flag in --bogus-flag -WhatIf; do
 			# Set-SystemDefaults and Close-Workspace document --dry-run, so -WhatIf is their dry run
 			# (below).

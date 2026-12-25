@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# Lock-Windows - keeps chosen windows open through Kill-All and Close-Workspace for a while.
+#
+# Usage: Lock-Windows [WINDOW...] [--until login|session]
+#
+# For a window that has to stay this time, not always: a video that keeps playing while everything
+# else closes. What should always stay belongs in the `keep` lines of kill-all.conf, and
+# `Kill-All --exclude` keeps a window for one run.
+# Without a name it shows the open windows and locks the picked ones. A picked window is locked as
+# itself, so it stays locked when its title changes or it is minimized, and the lock ends when it
+# closes. With a name it locks every open window that matches and every matching one opened later,
+# by the rules of Kill-All --exclude: a part of the title, a wildcard or a regex, or the app's token
+# or name. Text such as `Song (Live)` also matches as it is written, but brackets and | keep their
+# meaning in a regex, so `[draft]` matches almost every title. The title of a browser window is that
+# of its front tab; a window that matched when it was locked stays locked when another tab comes to
+# the front. `Lock-Windows YouTube,Music` locks both. A name nothing matches yet is locked with a
+# warning. A minimized window is not listed, so lock it before it is minimized.
+# --until login (the default) holds until you sign out, shut down or restart; --until session until
+# the shell this is typed in closes. Locking the same name or window again replaces its lock, so it
+# is also the way to change how long it holds. Unlock-Windows releases a lock before its end.
+# Terminal windows cannot be locked. A flag it does not know is an error and nothing is locked.
+# Windows-style names: --windows (-Windows) is accepted and ignored: what follows it are the names.
+_foundation=${BASH_SOURCE[0]}
+while [ -L "$_foundation" ]; do
+	_link=$(readlink "$_foundation")
+	case $_link in /*) _foundation=$_link ;; *) _foundation=$(dirname "$_foundation")/$_link ;; esac
+done
+. "$(dirname "$_foundation")/../../../lib/foundation.sh" || exit 1
+foundation_require_bash || exit 1
+foundation_load config apps drivers/aerospace windowlock
+
+foundation_normalize_args "$@"
+set -- "${FOUNDATION_ARGS[@]}"
+foundation_common_flags "$@"
+
+texts=()
+hold=login
+while [ $# -gt 0 ]; do
+	case $1 in
+		--until)
+			hold=$(foundation_lower "${2:-}")
+			case $hold in
+				login | session) ;;
+				*) foundation_die "--until takes login or session - nothing was locked" ;;
+			esac
+			shift
+			;;
+		--windows | -v | --verbose) ;;
+		-*) foundation_die "Unknown argument => $1 - nothing was locked" ;;
+		*) foundation_split_list texts "${1//$'\t'/ }" ;;
+	esac
+	shift
+done
+
+# The shell this was typed in is the parent process.
+end=$(windowlock_end "$hold" "$PPID") ||
+	foundation_die "Cannot tell when the lock would end ($hold) - nothing was locked"
+as_available || as_start || exit 1
+live=$(as_windows)
+open=$(windowlock_lockable "$live")
+
+new=''
+count=0
+report=()
+unmatched=()
+add_lock() { # TYPE NAME ROWS
+	local row
+	count=$((count + 1))
+	new+="$count"$'\t'lock$'\t'"$hold"$'\t'"$end"$'\t'"$1"$'\t'"$2"$'\n'
+	while IFS= read -r row; do
+		[ -z "$row" ] || new+="$count"$'\t'window$'\t'"$row"$'\n'
+	done <<<"$3"
+}
+
+if [ ${#texts[@]} -gt 0 ]; then
+	seen=()
+	for text in "${texts[@]}"; do
+		for other in ${seen[@]+"${seen[@]}"}; do foundation_ieq "$other" "$text" && continue 2; done
+		seen+=("$text")
+		rows=$(windowlock_matching "$text" "$open")
+		add_lock text "$text" "$rows"
+		if [ -n "$rows" ]; then
+			report+=("$text => $(printf '%s\n' "$rows" | awk -F'\t' '{ printf "%s%s", sep, $7; sep = ", " }')")
+		else
+			report+=("$text => no open window matches yet")
+			unmatched+=("$text")
+		fi
+	done
+else
+	if [ -z "$open" ]; then
+		log_warning "There is no open window to lock!"
+		exit 0
+	fi
+	rows=()
+	names=()
+	while IFS= read -r row; do
+		rows+=("$row")
+		IFS=$'\t' read -r _ _ _ _ _ name title <<<"$row"
+		names+=("${title:-(untitled)} ($name)")
+	done <<<"$open"
+	labels=()
+	while IFS= read -r label; do labels+=("$label"); done < <(foundation_unique_labels "${names[@]}")
+	picked=$(foundation_resolve_selection "[Open windows]" "Enter window(s) to lock or press [Enter] to cancel" 1 1 "${labels[@]}") || exit 1
+	for i in "${!labels[@]}"; do
+		printf '%s\n' "$picked" | grep -qxF -- "${labels[$i]}" || continue
+		title=$(printf '%s\n' "${rows[$i]}" | cut -f7)
+		add_lock window "${title:-(untitled)}" "${rows[$i]}"
+		report+=("${labels[$i]}")
+	done
+	if [ "$count" -eq 0 ]; then
+		log_warning "No windows selected to lock!"
+		exit 0
+	fi
+fi
+
+windowlock_add "$(windowlock_read "$live")" "${new%$'\n'}" | windowlock_save ||
+	foundation_die "The locks could not be saved - nothing was locked"
+
+if [ "$hold" = session ]; then log_success "Locked until this shell closes:"; else log_success "Locked until you sign out:"; fi
+printf '  - %s\n' "${report[@]}"
+if [ ${#unmatched[@]} -gt 0 ]; then
+	log_warning "No open window matches [$(printf '%s, ' "${unmatched[@]}" | sed 's/, $//')]. One that opens later is locked too. Terminal windows cannot be locked."
+fi
+exit 0

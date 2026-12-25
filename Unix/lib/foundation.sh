@@ -786,6 +786,19 @@ foundation_resolve_selection() {
 	foundation__select "$title" "$prompt" "$allow_empty" "$multi" ''
 }
 
+# The menu gives back the text of what was picked, so two rows with one text are one row to it. This
+# prints each LABEL on a line, in order, and adds " #2", " #3" and so on to a repeated one, any case.
+# Usage: foundation_unique_labels LABEL...
+foundation_unique_labels() {
+	printf '%s\n' "$@" | awk '{
+		label = $0
+		number = 1
+		while (tolower(label) in used) label = $0 " #" (++number)
+		used[tolower(label)] = 1
+		print label
+	}'
+}
+
 # The -InputObject path of Resolve-Selection: the names a command was given, resolved against the
 # OPTIONs its menu would show (the same list, in the same order, its own extra entries such as All
 # or None included) without showing it, by the same matching as a menu answer: a number is the
