@@ -282,3 +282,43 @@ opened_from_shell() {
 	! stub_called 'kill-pane' || false
 	cmp -s "$BATS_TEST_TMPDIR/before" "$FOUNDATION_STATE_DIR/open-workspaces"
 }
+
+# Locks what matches NAME, as typing Lock-Windows NAME does. Usage: lock_window NAME
+lock_window() { "${BASH:-bash}" "$UNIX_DIR/modules/Window/bin/Lock-Windows" "$1" >/dev/null; }
+
+@test "a locked window stays open and is named, the rest of the workspace closes" {
+	lock_window "Owned tab"
+	run "${BASH:-bash}" "$cmd" Demo --dry-run
+	[ "$status" -eq 0 ]
+	[[ $output == *"  - Owned tab (Firefox)"* ]]
+	[[ $output != *'Would close the window "Owned tab"'* ]]
+	run "${BASH:-bash}" "$cmd" Demo
+	[ "$status" -eq 0 ]
+	! stub_called '^aerospace close --window-id 300' || false
+	stub_called 'quit app id "com\.microsoft\.VSCode"'
+	[[ $output == *"  - Owned tab (Firefox)"* ]]
+	[ -z "$(grep '^Demo' "$FOUNDATION_STATE_DIR/open-workspaces")" ]
+}
+
+@test "an app with a locked window, minimized or not, is not quit and loses its other owned windows" {
+	stub_window 201 com.microsoft.VSCode 1 Code "Second"
+	printf 'Demo\twindow\t201\tCode\tcom.microsoft.VSCode\tSecond\n' >>"$FOUNDATION_STATE_DIR/open-workspaces"
+	cp "$STUB_WINDOWS" "$BATS_TEST_TMPDIR/windows.before"
+	cp "$FOUNDATION_STATE_DIR/open-workspaces" "$BATS_TEST_TMPDIR/record.before"
+	lock_window Second
+	run "${BASH:-bash}" "$cmd" Demo
+	[ "$status" -eq 0 ]
+	! stub_called 'quit app id "com\.microsoft\.VSCode"' || false
+	! stub_called '^aerospace close --window-id 201' || false
+	stub_called '^aerospace close --window-id 200'
+	# The same with the locked window minimized: AeroSpace lists only the other one.
+	: >"$STUB_LOG"
+	grep -v '^201|' "$BATS_TEST_TMPDIR/windows.before" >"$STUB_WINDOWS"
+	cp "$BATS_TEST_TMPDIR/record.before" "$FOUNDATION_STATE_DIR/open-workspaces"
+	echo '201 0 0 800 600' >"$STUB_FRAMES"
+	run "${BASH:-bash}" "$cmd" Demo
+	[ "$status" -eq 0 ]
+	! stub_called 'quit app id "com\.microsoft\.VSCode"' || false
+	stub_called '^aerospace close --window-id 200'
+	[[ $output == *"  - Second (Code)"* ]]
+}

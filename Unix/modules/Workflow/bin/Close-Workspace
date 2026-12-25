@@ -16,6 +16,9 @@
 # The tab a plain open was typed in closes as well when it is the only one the workspace would leave
 # in its window. It stays next to other tabs, when cw runs in it, when a workspace that stays open
 # owns it or was typed in it too, or when that shell has ended.
+# A window locked with Lock-Windows stays open, minimized or not, and is named: its app is not quit
+# and loses its other owned windows one by one. The record is cleared all the same, so the window
+# belongs to no workspace afterwards.
 # Without a name a menu of the open workspaces is shown (empty Enter cancels). A workspace open
 # twice (plain, then --alongside) has a record per instance: the menu offers each, labelled
 # "Name (plain, desktop 1)" / "Name (alongside, desktop 6)"; a bare name closes every instance, a
@@ -33,7 +36,7 @@ while [ -L "$_foundation" ]; do
 done
 . "$(dirname "$_foundation")/../../../lib/foundation.sh" || exit 1
 foundation_require_bash || exit 1
-foundation_load config apps drivers/aerospace drivers/wezterm state
+foundation_load config apps drivers/aerospace drivers/wezterm state windowlock
 
 foundation_normalize_args "$@"
 set -- "${FOUNDATION_ARGS[@]}"
@@ -124,6 +127,10 @@ own=''
 wt_running && { own=$(wt_own_pane) || own=''; }
 close_own=0
 
+# What Lock-Windows keeps, as as_windows rows; a minimized window is in no AeroSpace list.
+locked=$(windowlock_windows "$live")
+locked_ids=" $(printf '%s\n' "$locked" | cut -f1 | tr '\n' ' ') "
+
 # The panes that go with the selected workspaces, and the ones the others own or were opened from.
 going=' '
 kept=' '
@@ -158,18 +165,24 @@ for i in "${selected[@]}"; do
 
 	live=$(as_windows)
 	owned_ids=" $(state_live_windows "$key" "$live" | tr '\n' ' ') "
-	# Bundles whose every live window is owned are quit; the rest lose only owned windows.
+	# Bundles whose every live window is owned are quit, unless one of their windows is locked; the
+	# rest lose only owned windows.
 	quit_bundles=$(printf '%s\n' "$live" | awk -F'\t' -v owned="$owned_ids" '
 		NF { total[$3]++; if (index(owned, " " $1 " ")) mine[$3]++ }
 		END { for (b in total) if (mine[b] == total[b]) print b }')
-	quit_bundles=$(printf '%s\n' "$quit_bundles" | grep -vxF -f <(printf '%s' "$terminal_bundles" | grep .) || true)
+	quit_bundles=$(printf '%s\n' "$quit_bundles" |
+		grep -vxF -f <(printf '%s\n' "$terminal_bundles" "$(printf '%s\n' "$locked" | cut -f3)" | grep .) || true)
 	close_ids=()
 	while IFS=$'\t' read -r id token bundle _ _ _ _; do
 		case $owned_ids in *" $id "*) ;; *) continue ;; esac
 		app_matches Terminal "$token" && continue
+		case $locked_ids in *" $id "*) continue ;; esac
 		printf '%s\n' "$quit_bundles" | grep -qxF -- "$bundle" && continue
 		close_ids+=("$id")
 	done <<<"$live"
+	# The workspace's own windows that a lock keeps, found by the record when they are minimized.
+	recorded=$(printf '%s\n' "$entries" | awk -F'\t' '$1 == "window" { print $2 }' | tr '\n' ' ')
+	stay=$(printf '%s\n' "$locked" | awk -F'\t' -v ids="$owned_ids$recorded" 'NF && index(ids, " " $1 " ")')
 	pane_ids=()
 	pane_titles=()
 	if wt_running; then
@@ -200,6 +213,10 @@ for i in "${selected[@]}"; do
 				log_step "Would close the tab ${pane_titles[$j]}"
 			fi
 		done
+		if [ -n "$stay" ]; then
+			log_step "Would keep $(printf '%s\n' "$stay" | grep -c .) locked window(s):"
+			windowlock_list "$stay"
+		fi
 		continue
 	fi
 
@@ -234,6 +251,10 @@ for i in "${selected[@]}"; do
 	done
 	state_forget "$key"
 	log_success "Closed ${rows[$i]} ($quit app(s) quit, $closed window(s) closed, $panes tab(s) closed)!"
+	if [ -n "$stay" ]; then
+		log_step "Kept $(printf '%s\n' "$stay" | grep -c .) locked window(s), Unlock-Windows releases them:"
+		windowlock_list "$stay"
+	fi
 done
 
 if [ "$dry" -eq 1 ]; then

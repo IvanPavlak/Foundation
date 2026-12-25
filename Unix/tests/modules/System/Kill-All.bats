@@ -216,3 +216,53 @@ setup() {
 	! stub_called 'kill-pane' || false
 	[[ $output == *"Reload the shell configuration with => Reload-Profile"* ]]
 }
+
+# Locks what matches NAME, as typing Lock-Windows NAME does. Usage: lock_window NAME
+lock_window() { "${BASH:-bash}" "$UNIX_DIR/modules/Window/bin/Lock-Windows" "$1" >/dev/null; }
+
+@test "a locked window stays: its app's other windows close, it is named and is no survivor" {
+	stub_window 301 org.mozilla.firefox 3 Firefox "Inbox"
+	lock_window YouTube
+	run "${BASH:-bash}" "$cmd"
+	[ "$status" -eq 0 ]
+	! stub_called 'quit app id "org\.mozilla\.firefox"' || false
+	! stub_called '^aerospace close --window-id 300' || false
+	stub_called '^aerospace close --window-id 301'
+	stub_called 'quit app id "com\.microsoft\.VSCode"'
+	[[ $output == *"  - YouTube (Firefox)"* ]]
+	[[ $output != *"YouTube (Firefox, PID"* ]]
+}
+
+@test "a browser whose locked window is minimized is not quit, its other windows close" {
+	stub_window 301 org.mozilla.firefox 3 Firefox "Inbox"
+	lock_window YouTube
+	grep -v '^300|' "$STUB_WINDOWS" >"$STUB_WINDOWS.new" && mv "$STUB_WINDOWS.new" "$STUB_WINDOWS"
+	echo '300 0 0 800 600' >"$STUB_FRAMES"
+	run "${BASH:-bash}" "$cmd"
+	[ "$status" -eq 0 ]
+	! stub_called 'quit app id "org\.mozilla\.firefox"' || false
+	stub_called '^aerospace close --window-id 301'
+	[[ $output == *"  - YouTube (Firefox)"* ]]
+}
+
+@test "a quit app with a locked window, minimized or not, keeps running" {
+	lock_window Code
+	run "${BASH:-bash}" "$cmd" --skip VisibleWindows
+	[ "$status" -eq 0 ]
+	! stub_called 'quit app id "com\.microsoft\.VSCode"' || false
+	stub_called 'quit app id "org\.mozilla\.firefox"'
+	grep -v '^200|' "$STUB_WINDOWS" >"$STUB_WINDOWS.new" && mv "$STUB_WINDOWS.new" "$STUB_WINDOWS"
+	echo '200 0 0 800 600' >"$STUB_FRAMES"
+	run "${BASH:-bash}" "$cmd" --skip VisibleWindows
+	[ "$status" -eq 0 ]
+	! stub_called 'quit app id "com\.microsoft\.VSCode"' || false
+}
+
+@test "a lock that has ended keeps nothing" {
+	lock_window YouTube
+	export STUB_SIGN_IN="Dec 25 08:30"
+	run "${BASH:-bash}" "$cmd"
+	[ "$status" -eq 0 ]
+	stub_called 'quit app id "org\.mozilla\.firefox"'
+	[[ $output != *"locked window"* ]]
+}

@@ -195,3 +195,9 @@ menu() {
 	run foundation_has_number Server2 1.a ''
 	[ "$status" -eq 1 ]
 }
+
+@test "a repeated menu row gets a number, in any case, that no other row has" {
+	run foundation_unique_labels "Inbox" "Notes" "inbox" "Inbox #2" "Inbox"
+	[ "$status" -eq 0 ]
+	[ "$(printf '%s\n' "$output" | paste -sd'|' -)" = "Inbox|Notes|inbox #2|Inbox #2 #2|Inbox #3" ]
+}

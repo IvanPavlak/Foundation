@@ -31,10 +31,13 @@
 # a dialog - unsaved form data, a download, "close all tabs?" - that killing would answer for
 # the user). --exclude takes
 # window-title or app patterns (Windows semantics: *YouTube*, regex, exact app name).
+# A window locked with Lock-Windows is kept by the Browsers, VisibleWindows and NamedProcesses steps
+# as an excluded one is, minimized or not, and the locked windows still open are named after them;
+# Unlock-Windows releases them.
 # When Browsers, VisibleWindows and NamedProcesses all ran, it clears the Close-Workspace record
 # and audits what is left (Report-KillAllSurvivors): every window AeroSpace still lists, minus the
-# keep apps, the terminal, Finder and --exclude matches, is reported, and the run ends with a warning instead of
-# the success line (exit status 0; a survivor is usually a dialog waiting for an answer).
+# keep apps, the terminal, Finder, --exclude matches and locked windows, is reported, and the run ends
+# with a warning instead of the success line (exit status 0; a survivor is usually a dialog waiting for an answer).
 # A flag it does not know (a typo, -WhatIf) or a step name that is none of the above stops it
 # before anything is closed, as on Windows.
 _foundation=${BASH_SOURCE[0]}
@@ -44,7 +47,7 @@ while [ -L "$_foundation" ]; do
 done
 . "$(dirname "$_foundation")/../../../lib/foundation.sh" || exit 1
 foundation_require_bash || exit 1
-foundation_load config steps apps drivers/aerospace drivers/wezterm state docker
+foundation_load config steps apps drivers/aerospace drivers/wezterm state docker windowlock
 
 foundation_normalize_args "$@"
 set -- "${FOUNDATION_ARGS[@]}"
@@ -112,19 +115,35 @@ excluded() { # TOKEN TITLE [APP-NAME]
 	[ -n "${3:-}" ] && foundation_match_any "$3" '' "${excludes[@]}"
 }
 
+# The locked windows now (rows of as_windows) and their ids, for stays and owns_locked.
+read_locked() {
+	locked=$(windowlock_windows "$(as_windows)")
+	locked_ids=" $(printf '%s\n' "$locked" | cut -f1 | tr '\n' ' ') "
+}
+
+# Is this window to stay open: locked with Lock-Windows, or named by --exclude?
+stays() { # ID TOKEN TITLE [APP-NAME]
+	case $locked_ids in *" $1 "*) return 0 ;; esac
+	excluded "$2" "$3" "${4:-}"
+}
+
+# Does the app of BUNDLE own a locked window? One that is minimized is in no AeroSpace list.
+owns_locked() { printf '%s\n' "$locked" | cut -f3 | grep -qxF -- "$1"; }
+
 log_title "Kill All"
 as_start || foundation_die "AeroSpace is required to enumerate windows - aborting"
 
 browser_tokens=$(app_role_members Browser)
 is_browser() { printf '%s\n' "$browser_tokens" | grep -qixF -- "$1"; }
 
-# Quits the app of BUNDLE, or closes its windows one by one when an --exclude keeps one. With
+# Quits the app of BUNDLE, or closes its windows one by one when a lock or --exclude keeps one. With
 # --no-force the app is only asked to quit and its bundle is added to asked_bundles.
 process_app() { # BUNDLE LABEL [--no-force]
 	local bundle=$1 label=$2 windows kept=0 id token name title
 	windows=$(as_windows | awk -F'\t' -v b="$bundle" '$3 == b')
+	owns_locked "$bundle" && kept=1
 	while IFS=$'\t' read -r id token _ _ _ name title; do
-		[ -n "$id" ] && excluded "$token" "$title" "$name" && kept=1
+		[ -n "$id" ] && stays "$id" "$token" "$title" "$name" && kept=1
 	done <<<"$windows"
 	if [ "$kept" -eq 0 ]; then
 		if [ "${3:-}" = --no-force ]; then
@@ -138,8 +157,8 @@ process_app() { # BUNDLE LABEL [--no-force]
 	fi
 	while IFS=$'\t' read -r id token _ _ _ name title; do
 		[ -n "$id" ] || continue
-		if excluded "$token" "$title" "$name"; then
-			log_debug "keeping [$token] [$title] (excluded)"
+		if stays "$id" "$token" "$title" "$name"; then
+			log_debug "keeping [$token] [$title] (locked or excluded)"
 			continue
 		fi
 		as_close_window "$id" && close_count=$((close_count + 1))
@@ -152,6 +171,7 @@ if step_on VirtualDesktops on; then
 fi
 step_on Docker on && docker_stop
 
+read_locked
 if step_on Browsers on; then
 	log_step "Quitting browsers..."
 	quit_count=0
@@ -245,11 +265,12 @@ if step_on NamedProcesses on; then
 			fi
 		fi
 		keep_it=0
+		owns_locked "$bundle" && keep_it=1
 		while IFS=$'\t' read -r id wt _ _ _ name title; do
-			[ -n "$id" ] && excluded "$wt" "$title" "$name" && keep_it=1
+			[ -n "$id" ] && stays "$id" "$wt" "$title" "$name" && keep_it=1
 		done < <(as_windows | awk -F'\t' -v b="$bundle" '$3 == b')
 		if [ "$keep_it" -eq 1 ]; then
-			log_debug "keeping [$token] (excluded window)"
+			log_debug "keeping [$token] (locked or excluded window)"
 			continue
 		fi
 		app_quit "$bundle" --force 5 && count=$((count + 1))
@@ -258,6 +279,15 @@ if step_on NamedProcesses on; then
 fi
 
 sleep 0.5
+
+# A window that stays open because of a lock made hours ago should not be a riddle.
+if step_on Browsers on || step_on VisibleWindows on || step_on NamedProcesses on; then
+	read_locked
+	if [ -n "$locked" ]; then
+		log_step "Kept $(printf '%s\n' "$locked" | grep -c .) locked window(s), Unlock-Windows releases them:"
+		windowlock_list "$locked"
+	fi
+fi
 
 survivors=0
 if step_on Browsers on && step_on VisibleWindows on && step_on NamedProcesses on; then
@@ -272,7 +302,7 @@ if step_on Browsers on && step_on VisibleWindows on && step_on NamedProcesses on
 		kept=0
 		for k in $keep; do app_matches "$k" "$token" && kept=1; done
 		[ "$kept" -eq 1 ] && continue
-		excluded "$token" "$title" "$name" && continue
+		stays "$id" "$token" "$title" "$name" && continue
 		report+=("${title:-(untitled)} (${name:-$token}, PID $pid)")
 	done < <(as_windows)
 	survivors=${#report[@]}

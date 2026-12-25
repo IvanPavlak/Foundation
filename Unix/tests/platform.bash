@@ -1,5 +1,5 @@
 # Stand-ins for the platform tools the drivers call - aerospace, wezterm, osascript, open,
-# lsappinfo, pgrep, pkill, mdfind, ps - so the command suites exercise the real commands without touching a window,
+# lsappinfo, pgrep, pkill, mdfind, ps, who - so the command suites exercise the real commands without touching a window,
 # an app or a terminal tab. Every call is appended to $STUB_LOG. Load after helpers:
 #
 #   load ../../helpers
@@ -313,6 +313,13 @@ for entry in ${STUB_PID_TTYS:-}; do
 done
 echo "${STUB_TTY:-??}"
 SH
+	# who names the user's sign-in on the screen, at $STUB_SIGN_IN ("Dec 24 09:00" by default), and a
+	# terminal of theirs.
+	cat >"$STUB_BIN/who" <<'SH'
+#!/bin/sh
+echo "$(id -un)         ttys000      Dec 24 08:00"
+echo "$(id -un)         console      ${STUB_SIGN_IN:-Dec 24 09:00}"
+SH
 	chmod +x "$STUB_BIN"/*
 	export PATH="$STUB_BIN:$PATH"
 	# No session logs, no spinner, no countdown pauses in the suites.
@@ -321,7 +328,7 @@ SH
 	# The guard of the "never run real commands in tests" rule: every platform tool must resolve
 	# to its stand-in before a command runs.
 	local tool
-	for tool in aerospace wezterm osascript open lsappinfo pgrep pkill mdfind code docker ps; do
+	for tool in aerospace wezterm osascript open lsappinfo pgrep pkill mdfind code docker ps who; do
 		[ "$(command -v "$tool")" = "$STUB_BIN/$tool" ] || {
 			echo "stub guard: $tool resolves to $(command -v "$tool")" >&2
 			return 1

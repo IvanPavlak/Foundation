@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Unlock-Windows - releases windows that Lock-Windows keeps open.
+#
+# Usage: Unlock-Windows [WINDOW...] [--all]
+#
+# Without a name it shows the current locks with their end and releases the picked ones. With a name
+# it releases every lock that was made with that text or that covers a matching window, by the title
+# the window has now and the matching of Lock-Windows; a name with no lock is a warning. A comma
+# separates names. --all releases every lock without asking. Nothing is closed: the next Kill-All or
+# Close-Workspace treats the windows like any other. A flag it does not know is an error and nothing
+# is unlocked.
+# Windows-style names: --windows (-Windows) is accepted and ignored: what follows it are the names.
+_foundation=${BASH_SOURCE[0]}
+while [ -L "$_foundation" ]; do
+	_link=$(readlink "$_foundation")
+	case $_link in /*) _foundation=$_link ;; *) _foundation=$(dirname "$_foundation")/$_link ;; esac
+done
+. "$(dirname "$_foundation")/../../../lib/foundation.sh" || exit 1
+foundation_require_bash || exit 1
+foundation_load config apps drivers/aerospace windowlock
+
+foundation_normalize_args "$@"
+set -- "${FOUNDATION_ARGS[@]}"
+foundation_common_flags "$@"
+
+texts=()
+all=0
+for argument in "$@"; do
+	case $argument in
+		--all) all=1 ;;
+		--windows | -v | --verbose) ;;
+		-*) foundation_die "Unknown argument => $argument - nothing was unlocked" ;;
+		*) foundation_split_list texts "$argument" ;;
+	esac
+done
+
+# Only the current titles need AeroSpace; without it the locks are known by what was recorded.
+live=''
+as_available && live=$(as_windows)
+locks=$(windowlock_read "$live")
+if [ -z "$locks" ]; then
+	log_warning "No windows are locked!"
+	exit 0
+fi
+
+numbers=()
+names=()
+rows=()
+while IFS=$'\t' read -r number kind hold _ _ name; do
+	[ "$kind" = lock ] || continue
+	numbers+=("$number")
+	names+=("$name")
+	if [ "$hold" = session ]; then rows+=("$name (until its shell closes)"); else rows+=("$name (until you sign out)"); fi
+done <<<"$locks"
+
+released=' '
+if [ "$all" -eq 1 ]; then
+	released=" ${numbers[*]} "
+elif [ ${#texts[@]} -gt 0 ]; then
+	for text in "${texts[@]}"; do
+		hit=0
+		for i in "${!numbers[@]}"; do
+			lock=$(printf '%s\n' "$locks" | awk -F'\t' -v n="${numbers[$i]}" '$1 == n')
+			windowlock_matches "$text" '' "${names[$i]}" '' ||
+				[ -n "$(windowlock_matching "$text" "$(windowlock_windows "$live" "$lock")")" ] || continue
+			hit=1
+			released+="${numbers[$i]} "
+		done
+		[ "$hit" -eq 1 ] || log_warning "No lock matches [$text]!"
+	done
+else
+	labels=()
+	while IFS= read -r label; do labels+=("$label"); done < <(foundation_unique_labels "${rows[@]}")
+	picked=$(foundation_resolve_selection "[Locked windows]" "Enter window(s) to unlock or press [Enter] to cancel" 1 1 "${labels[@]}") || exit 1
+	for i in "${!labels[@]}"; do
+		printf '%s\n' "$picked" | grep -qxF -- "${labels[$i]}" && released+="${numbers[$i]} "
+	done
+	[ "$released" != ' ' ] || log_warning "No windows selected to unlock!"
+fi
+[ "$released" != ' ' ] || exit 0
+
+printf '%s\n' "$locks" | awk -F'\t' -v out="$released" '!index(out, " " $1 " ")' | windowlock_save ||
+	foundation_die "The locks could not be saved - nothing was unlocked"
+log_success "Unlocked:"
+for i in "${!numbers[@]}"; do
+	case $released in *" ${numbers[$i]} "*) printf '  - %s\n' "${names[$i]}" ;; esac
+done
+exit 0
