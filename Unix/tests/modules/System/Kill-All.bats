@@ -245,12 +245,17 @@ lock_window() { "${BASH:-bash}" "$UNIX_DIR/modules/Window/bin/Lock-Windows" "$1"
 	[[ $output == *"  - YouTube (Firefox)"* ]]
 }
 
-@test "a quit app with a locked window keeps running" {
+@test "a quit app with a locked window, minimized or not, keeps running" {
 	lock_window Code
 	run "${BASH:-bash}" "$cmd" --skip VisibleWindows
 	[ "$status" -eq 0 ]
 	! stub_called 'quit app id "com\.microsoft\.VSCode"' || false
 	stub_called 'quit app id "org\.mozilla\.firefox"'
+	grep -v '^200|' "$STUB_WINDOWS" >"$STUB_WINDOWS.new" && mv "$STUB_WINDOWS.new" "$STUB_WINDOWS"
+	echo '200 0 0 800 600' >"$STUB_FRAMES"
+	run "${BASH:-bash}" "$cmd" --skip VisibleWindows
+	[ "$status" -eq 0 ]
+	! stub_called 'quit app id "com\.microsoft\.VSCode"' || false
 }
 
 @test "a lock that has ended keeps nothing" {
