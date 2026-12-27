@@ -79,7 +79,7 @@ takes `@TYPE`. What the base files ship:
 | `vscode-folders.conf`, `vscode-workspaces.conf` | the repository folder and `ExampleProject`, the workspaces `directory` | its folders, its `default` lines |
 | `dock.conf`, `login-items.conf` | `clear off` and WezTerm; AeroSpace | `clear on` and its pins; its login items (`-item` takes one back) |
 | `theme.conf`, `wallpapers.conf` | the SetWallpaper step, the shipped `WinuX_Test` prompt, no `list-color` line (eza's own colours); `Black.jpg` / `White.png` for Test and Default | its `theme`, `prompt-theme` and `list-color` lines; its `[Dark]` / `[Light]` |
-| `kill-all.conf` | every step, keep Terminal, Finder and AeroSpace, quit Code | its `step`, `keep` and `quit` lines |
+| `kill-all.conf` | every step, keep Terminal, Finder and AeroSpace (also with `--everything`), quit Code | its `step`, `keep`, `everything-keep` and `quit` lines |
 | `obsidian.conf` | an example vault `directory`, a commented `settings` example | its vault, its `settings` folder |
 | `system-defaults.conf`, `power.conf`, `bootstrap.conf` | the generic groups, steps and values | whole sections it changes (an empty one turns a group off), its `step` lines |
 | `docker.conf`, `conda-environments.conf` | the PostgreSQL stack, timeouts, cleanup actions; the macOS folder | its stacks; its `env` lines |
@@ -155,7 +155,7 @@ layout file in the set (and the set folder when it is missing, as on Windows).
 | `repositories.conf` | `RepositoryGroups`, `Universal.GitHub.Base`, `RepositoryUpdate` | Update-Repositories, Initialize-Repository, Get-RepositoryHooks |
 | `startup.conf` | `Startup.Tasks`, `Startup.Conditions`, `Startup.FailureReport` | Invoke-StartupTasks, Invoke-StartupTask, Set-StartupTasks (Bootstrap's StartupTasks step); the StartupTasks stage of the shell rc reads only the gate they write |
 | `greeting.conf` | `TerminalGreeting`, `Universal.FastFetchImageLogo` | Show-TerminalGreeting (`c`), Invoke-Clear (`clear`), Invoke-Fastfetch (`fastfetch*`, `image-logo`), Invoke-Onefetch (`onefetch*`), Open-ProjectTerminals (`onefetch-in-project-terminals`) |
-| `kill-all.conf` | `KillAll.Steps`, `VisibleWindowExclusions`, `TerminateProcessNames` | Kill-All, Open-Workspace |
+| `kill-all.conf` | `KillAll.Steps`, `KillAll.EverythingExclusions`, `VisibleWindowExclusions`, `TerminateProcessNames` | Kill-All, Open-Workspace |
 | `upstream.conf` | WinuX's own manifest, `Windows/PowerShell/Upstream.conf` (same format) | Merge-Upstreams |
 
 Each file's header documents its line kinds. The essentials:

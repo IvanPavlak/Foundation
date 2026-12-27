@@ -279,14 +279,17 @@ JS
 # Stop-Application: ask the app to quit (Cmd+Q semantics), then kill it after TIMEOUT seconds
 # when --force is given. Usage: app_quit NAME [--force] [TIMEOUT]
 app_quit() {
-	local name=$1 force=${2:-} timeout=${3:-5} bundle pids pid waited=0
+	local name=$1 force=${2:-} timeout=${3:-5} bundle target pids pid waited=0
 	bundle=$(app_bundle "$name") || bundle=$name
 	pids=$(app_pids "$bundle")
 	if [ -z "$pids" ]; then
 		log_debug "[app_quit] $name is not running"
 		return 0
 	fi
-	osascript -e "quit app id \"$bundle\"" </dev/null >/dev/null 2>&1
+	# An app apps.conf does not know may be given by its name, which has no dot: `app id` finds no such
+	# app, so without this it would be killed without having been asked.
+	case $bundle in *.*) target="id \"$bundle\"" ;; *) target="\"$bundle\"" ;; esac
+	osascript -e "quit app $target" </dev/null >/dev/null 2>&1
 	log_debug "[app_quit] asked $name ($bundle) to quit"
 	[ "$force" = "--force" ] || return 0
 	while [ "$waited" -lt $((timeout * 5)) ]; do

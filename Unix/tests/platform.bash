@@ -23,7 +23,7 @@
 # the bundle is in $STUB_RUNNING; `open` adds a window of tabs (and an AeroSpace window); with
 # $BATS_TEST_TMPDIR/automation-refused every call is refused (-1743). Apps listed in
 # $STUB_RUNNING (bundle ids, one per line) report the pid 99999999 to lsappinfo: a pid that cannot
-# exist, so a force-kill after a quit timeout never hits a real process. `quit app id` removes the
+# exist, so a force-kill after a quit timeout never hits a real process. `quit app` removes the
 # app from $STUB_RUNNING unless it is listed in $BATS_TEST_TMPDIR/ignores-quit.
 
 platform_stubs() {
@@ -150,11 +150,11 @@ SH
 	cat >"$STUB_BIN/osascript" <<'SH'
 #!/bin/sh
 echo "osascript $*" >>"$STUB_LOG"
-# `quit app id "BUNDLE"` (app_quit): the app exits - it leaves $STUB_RUNNING - unless its bundle
+# `quit app id "BUNDLE"` or `quit app "NAME"` (app_quit): the app exits - it leaves $STUB_RUNNING - unless its bundle
 # is listed in $BATS_TEST_TMPDIR/ignores-quit (an app holding a save sheet or a dialog).
 case "$*" in
-	*'quit app id "'*)
-		bundle=$(printf '%s' "$*" | sed -n 's/.*quit app id "\([^"]*\)".*/\1/p')
+	*'quit app id "'* | *'quit app "'*)
+		bundle=$(printf '%s' "$*" | sed -n 's/.*quit app [id ]*"\([^"]*\)".*/\1/p')
 		if ! grep -qxF "$bundle" "$BATS_TEST_TMPDIR/ignores-quit" 2>/dev/null; then
 			grep -vxF "$bundle" "$STUB_RUNNING" >"$STUB_RUNNING.tmp"
 			mv "$STUB_RUNNING.tmp" "$STUB_RUNNING"
@@ -253,7 +253,8 @@ SH
 
 	# pgrep / pkill by exact name: the names listed in $BATS_TEST_TMPDIR/processes are running
 	# (windowless processes, not apps); pkill ends one unless it is listed in
-	# $BATS_TEST_TMPDIR/ignores-term, and pkill -9 ends it regardless.
+	# $BATS_TEST_TMPDIR/ignores-term, and pkill -9 ends it unless it is listed in
+	# $BATS_TEST_TMPDIR/ignores-kill (the process of another user).
 	cat >"$STUB_BIN/pgrep" <<'SH'
 #!/bin/sh
 echo "pgrep $*" >>"$STUB_LOG"
@@ -268,7 +269,7 @@ name=$(printf '%s\n' "$@" | tail -n 1)
 [ -f "$BATS_TEST_TMPDIR/processes" ] || exit 1
 grep -qxF -- "$name" "$BATS_TEST_TMPDIR/processes" || exit 1
 case " $* " in
-	*" -9 "*) ;;
+	*" -9 "*) grep -qxF -- "$name" "$BATS_TEST_TMPDIR/ignores-kill" 2>/dev/null && exit 1 ;;
 	*) grep -qxF -- "$name" "$BATS_TEST_TMPDIR/ignores-term" 2>/dev/null && exit 0 ;;
 esac
 grep -vxF -- "$name" "$BATS_TEST_TMPDIR/processes" >"$BATS_TEST_TMPDIR/processes.tmp"
