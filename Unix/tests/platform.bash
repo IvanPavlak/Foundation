@@ -23,7 +23,7 @@
 # the bundle is in $STUB_RUNNING; `open` adds a window of tabs (and an AeroSpace window); with
 # $BATS_TEST_TMPDIR/automation-refused every call is refused (-1743). Apps listed in
 # $STUB_RUNNING (bundle ids, one per line) report the pid 99999999 to lsappinfo: a pid that cannot
-# exist, so a force-kill after a quit timeout never hits a real process. `quit app id` removes the
+# exist, so a force-kill after a quit timeout never hits a real process. `quit app` removes the
 # app from $STUB_RUNNING unless it is listed in $BATS_TEST_TMPDIR/ignores-quit.
 
 platform_stubs() {
@@ -150,11 +150,11 @@ SH
 	cat >"$STUB_BIN/osascript" <<'SH'
 #!/bin/sh
 echo "osascript $*" >>"$STUB_LOG"
-# `quit app id "BUNDLE"` (app_quit): the app exits - it leaves $STUB_RUNNING - unless its bundle
+# `quit app id "BUNDLE"` or `quit app "NAME"` (app_quit): the app exits - it leaves $STUB_RUNNING - unless its bundle
 # is listed in $BATS_TEST_TMPDIR/ignores-quit (an app holding a save sheet or a dialog).
 case "$*" in
-	*'quit app id "'*)
-		bundle=$(printf '%s' "$*" | sed -n 's/.*quit app id "\([^"]*\)".*/\1/p')
+	*'quit app id "'* | *'quit app "'*)
+		bundle=$(printf '%s' "$*" | sed -n 's/.*quit app [id ]*"\([^"]*\)".*/\1/p')
 		if ! grep -qxF "$bundle" "$BATS_TEST_TMPDIR/ignores-quit" 2>/dev/null; then
 			grep -vxF "$bundle" "$STUB_RUNNING" >"$STUB_RUNNING.tmp"
 			mv "$STUB_RUNNING.tmp" "$STUB_RUNNING"

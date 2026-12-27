@@ -197,6 +197,27 @@ everything_setup() {
 	[[ $output != *"Notes (Obsidian"* ]]
 }
 
+@test "--everything never quits the terminal or Finder, even without their everything-keep lines" {
+	everything_setup
+	printf -- '-everything-keep %s\n' Terminal Finder >>"$FOUNDATION_CONFIG_DIR/kill-all.local.conf"
+	run "${BASH:-bash}" "$cmd" --everything
+	[ "$status" -eq 0 ]
+	stub_called 'quit app id "com\.tinyspeck\.slackmacgap"'
+	! stub_called 'quit app id "com\.github\.wez\.wezterm"' || false
+	! stub_called 'quit app id "com\.apple\.finder"' || false
+}
+
+@test "an app that apps.conf does not know is asked to quit by its name" {
+	everything_setup
+	echo 'keep MyMenuApp' >>"$FOUNDATION_CONFIG_DIR/kill-all.local.conf"
+	echo MyMenuApp >>"$STUB_RUNNING"
+	run "${BASH:-bash}" "$cmd" --everything
+	[ "$status" -eq 0 ]
+	stub_called 'quit app "MyMenuApp"'
+	! grep -qxF MyMenuApp "$STUB_RUNNING" || false
+	[[ $output != *"could not be quit"* ]]
+}
+
 @test "--everything leaves the browsers to their step, whatever the keep lines say" {
 	everything_setup
 	echo 'keep Browser' >>"$FOUNDATION_CONFIG_DIR/kill-all.local.conf"

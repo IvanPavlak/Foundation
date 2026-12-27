@@ -130,8 +130,8 @@ config_tokens() {
 }
 
 # The apps that stay open, whatever has a window.
-keep_kind=keep
-[ "$everything" -eq 1 ] && keep_kind=everything-keep
+keep_kind='keep'
+[ "$everything" -eq 1 ] && keep_kind='everything-keep'
 keep=$(config_tokens "$keep_kind")
 
 is_kept() { # TOKEN

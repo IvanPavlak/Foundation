@@ -4,8 +4,8 @@
 # Usage: Lock-Windows [WINDOW...] [--until login|session]
 #
 # For a window that has to stay this time, not always: a video that keeps playing while everything
-# else closes. What should always stay belongs in the `keep` lines of kill-all.conf, and
-# `Kill-All --exclude` keeps a window for one run.
+# else closes. What should always stay belongs in the `keep` lines of kill-all.conf (and in its
+# `everything-keep` lines), and `Kill-All --exclude` keeps a window for one run.
 # Without a name it shows the open windows and locks the picked ones. A picked window is locked as
 # itself, so it stays locked when its title changes or it is minimized, and the lock ends when it
 # closes. With a name it locks every open window that matches and every matching one opened later,

@@ -26,8 +26,8 @@ window through Center-Terminal, which reads `window.conf` itself. The browsers q
 members of the `Browser` role of `apps.conf`, a shared file. A browser is never killed, as on
 Windows: one still running after two quit requests (4 s, then 2 s) is named in a warning and left
 running, because it is holding a dialog. Other apps that ignore Cmd+Q are killed after 5 s. A `quit`
-app that is still there after that runs as another user: it is named in a warning, and the closing
-line says so.
+app that is still there after that runs as another user: it is named in a warning, and the run does
+not end with the success line.
 
 `Kill-All --everything` closes what the configuration normally spares. It quits the `keep` apps, also
 those in the menu bar without a window, and runs VirtualDesktops, Docker, Browsers, VisibleWindows,
