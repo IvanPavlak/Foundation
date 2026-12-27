@@ -140,6 +140,128 @@ setup() {
 	! stub_called '^pkill' || false
 }
 
+@test "a quit app or process that cannot be ended is named, and the run does not end on success" {
+	copy_fixture_config
+	printf 'quit root-helper\n' >"$FOUNDATION_CONFIG_DIR/kill-all.local.conf"
+	grep -v '^[23]00|' "$STUB_WINDOWS" >"$STUB_WINDOWS.new" && mv "$STUB_WINDOWS.new" "$STUB_WINDOWS"
+	echo root-helper >"$BATS_TEST_TMPDIR/processes"
+	cp "$BATS_TEST_TMPDIR/processes" "$BATS_TEST_TMPDIR/ignores-term"
+	cp "$BATS_TEST_TMPDIR/processes" "$BATS_TEST_TMPDIR/ignores-kill"
+	echo com.microsoft.VSCode >"$BATS_TEST_TMPDIR/ignores-quit"
+	run "${BASH:-bash}" "$cmd"
+	[ "$status" -eq 0 ]
+	[[ $output == *"2 named application(s) could not be quit"* ]]
+	[[ $output == *"  - Code"* ]]
+	[[ $output == *"  - root-helper"* ]]
+	[[ $output == *"2 named application(s) still running"* ]]
+	[[ $output != *"Named applications processed"* ]]
+	[[ $output != *"finished successfully"* ]]
+}
+
+@test "--exclude keeps a quit app that has no window" {
+	grep -v '^200|' "$STUB_WINDOWS" >"$STUB_WINDOWS.new" && mv "$STUB_WINDOWS.new" "$STUB_WINDOWS"
+	run "${BASH:-bash}" "$cmd" --exclude Code
+	[ "$status" -eq 0 ]
+	! stub_called 'quit app id "com\.microsoft\.VSCode"' || false
+}
+
+# Slack has a window, Steam and the helper have none, and all of them are normally kept; Obsidian
+# stays with --everything too.
+everything_setup() {
+	copy_fixture_config
+	printf '%s\n' 'keep Slack' 'keep Steam' 'keep my-helper' 'keep Obsidian' 'everything-keep Obsidian' \
+		>"$FOUNDATION_CONFIG_DIR/kill-all.local.conf"
+	stub_window 400 com.tinyspeck.slackmacgap 1 Slack "general"
+	stub_window 500 md.obsidian 1 Obsidian "Notes"
+	printf 'com.valvesoftware.steam\ncom.docker.docker\n' >>"$STUB_RUNNING"
+	echo my-helper >"$BATS_TEST_TMPDIR/processes"
+}
+
+@test "--everything quits the keep apps, with or without a window, except the everything-keep ones" {
+	everything_setup
+	run "${BASH:-bash}" "$cmd"
+	[ "$status" -eq 0 ]
+	! stub_called 'quit app id "com\.(tinyspeck|valvesoftware|docker)' || false
+	! stub_called '^pkill -x -- my-helper$' || false
+	run "${BASH:-bash}" "$cmd" -Everything
+	[ "$status" -eq 0 ]
+	stub_called 'quit app id "com\.tinyspeck\.slackmacgap"'
+	stub_called 'quit app id "com\.valvesoftware\.steam"'
+	stub_called 'quit app id "com\.docker\.docker"'
+	stub_called '^pkill -x -- my-helper$'
+	! stub_called 'quit app id "md\.obsidian"' || false
+	! stub_called 'quit app id "com\.github\.wez\.wezterm"' || false
+	! stub_called 'quit app id "com\.apple\.finder"' || false
+	# The stand-ins leave the windows listed: Slack's is now a survivor, Obsidian's is not.
+	[[ $output == *"general (Slack"* ]]
+	[[ $output != *"Notes (Obsidian"* ]]
+}
+
+@test "--everything leaves the browsers to their step, whatever the keep lines say" {
+	everything_setup
+	echo 'keep Browser' >>"$FOUNDATION_CONFIG_DIR/kill-all.local.conf"
+	run "${BASH:-bash}" "$cmd" --everything --skip Browsers
+	[ "$status" -eq 0 ]
+	! stub_called 'quit app id "org\.mozilla\.firefox"' || false
+	stub_called 'quit app id "com\.tinyspeck\.slackmacgap"'
+}
+
+@test "with --everything an everything-keep app stays when a quit line names it" {
+	everything_setup
+	echo 'quit Obsidian' >>"$FOUNDATION_CONFIG_DIR/kill-all.local.conf"
+	run "${BASH:-bash}" "$cmd" --everything
+	! stub_called 'quit app id "md\.obsidian"' || false
+	run "${BASH:-bash}" "$cmd"
+	stub_called 'quit app id "md\.obsidian"'
+}
+
+@test "--everything runs the steps that are turned off, --skip still wins without a warning" {
+	everything_setup
+	printf 'step %s off\n' VirtualDesktops Browsers VisibleWindows NamedProcesses \
+		>>"$FOUNDATION_CONFIG_DIR/kill-all.local.conf"
+	run "${BASH:-bash}" "$cmd"
+	! stub_called 'quit app id' || false
+	run "${BASH:-bash}" "$cmd" --everything --skip browsers
+	[ "$status" -eq 0 ]
+	stub_called '^aerospace workspace -- 1'
+	stub_called 'quit app id "com\.tinyspeck\.slackmacgap"'
+	stub_called 'quit app id "com\.valvesoftware\.steam"'
+	! stub_called 'quit app id "org\.mozilla\.firefox"' || false
+	[[ $output != *"both --skip and --include"* ]]
+}
+
+@test "--everything --skip Docker leaves Docker Desktop running" {
+	everything_setup
+	stub_window 600 com.docker.docker 1 "Docker Desktop" "Containers"
+	run "${BASH:-bash}" "$cmd" --everything --skip Docker
+	[ "$status" -eq 0 ]
+	! stub_called 'quit app id "com\.docker\.docker"' || false
+	stub_called 'quit app id "com\.tinyspeck\.slackmacgap"'
+	[[ $output != *"Containers (Docker"* ]]
+}
+
+@test "--everything respects --exclude and a locked window" {
+	everything_setup
+	lock_window general
+	run "${BASH:-bash}" "$cmd" --everything --exclude Steam
+	[ "$status" -eq 0 ]
+	! stub_called 'quit app id "com\.tinyspeck\.slackmacgap"' || false
+	! stub_called 'quit app id "com\.valvesoftware\.steam"' || false
+	stub_called 'quit app id "com\.microsoft\.VSCode"'
+}
+
+@test "--everything without any everything-keep line warns and leaves the keep apps alone" {
+	everything_setup
+	printf -- '-everything-keep %s\n' Terminal Finder Obsidian >>"$FOUNDATION_CONFIG_DIR/kill-all.local.conf"
+	run "${BASH:-bash}" "$cmd" --everything
+	[ "$status" -eq 0 ]
+	[[ $output == *"No everything-keep lines in kill-all.conf"* ]]
+	! stub_called 'quit app id "com\.(tinyspeck|valvesoftware)' || false
+	! stub_called 'quit app id "com\.github\.wez\.wezterm"' || false
+	# The quit lines still count.
+	stub_called 'quit app id "com\.microsoft\.VSCode"'
+}
+
 @test "a full run clears every Close-Workspace record; a skipped sweep step keeps them" {
 	record=$FOUNDATION_STATE_DIR/open-workspaces
 	printf 'Demo\twindow\t200\tCode\tcom.microsoft.VSCode\tDotfiles\nDemo#2\tmeta\talongside\nOther\tpane\t7\tT\n' >"$record"

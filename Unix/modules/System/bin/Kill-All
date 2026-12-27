@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Kill-All - closes everything: browsers, every app with a window, named apps, terminal tabs.
 #
-# Usage: Kill-All [PATTERN...] [--exclude PATTERN...] [--skip STEP...] [--include STEP...] [--include-current] [--reload-profile]
+# Usage: Kill-All [PATTERN...] [--exclude PATTERN...] [--skip STEP...] [--include STEP...] [--everything] [--include-current] [--reload-profile]
 #
 # Steps, in order, with defaults from Unix/config/kill-all.conf (a step with no line there
 # behaves like the base file's line: on, except MoveTerminal, CenterTerminal and ReloadProfile):
@@ -31,6 +31,14 @@
 # a dialog - unsaved form data, a download, "close all tabs?" - that killing would answer for
 # the user). --exclude takes
 # window-title or app patterns (Windows semantics: *YouTube*, regex, exact app name).
+# A `quit` app or process that is still there afterwards, because it runs as another user, is named
+# in a warning, and the run does not end with the success line.
+# --everything also quits the `keep` apps, with or without a window. Only the apps of the
+# `everything-keep` lines stay (the terminal, Finder and AeroSpace in the base file), also when a
+# `quit` line names one. It runs VirtualDesktops, Docker, Browsers, VisibleWindows, NamedProcesses
+# and TerminalTabs even where kill-all.conf turns them off. --skip, --exclude and locked windows
+# still count, and with --skip Docker Docker Desktop stays. Without any `everything-keep` line it
+# warns and leaves the `keep` apps alone.
 # A window locked with Lock-Windows is kept by the Browsers, VisibleWindows and NamedProcesses steps
 # as an excluded one is, minimized or not, and the locked windows still open are named after them;
 # Unlock-Windows releases them.
@@ -56,6 +64,7 @@ foundation_common_flags "$@"
 excludes=()
 skips=()
 includes=()
+everything=0
 include_current=0
 list=''
 while [ $# -gt 0 ]; do
@@ -63,6 +72,10 @@ while [ $# -gt 0 ]; do
 		--exclude) list=excludes ;;
 		--skip) list=skips ;;
 		--include) list=includes ;;
+		--everything)
+			everything=1
+			list=''
+			;;
 		--include-current)
 			include_current=1
 			list=''
@@ -92,6 +105,14 @@ while [ $# -gt 0 ]; do
 	shift
 done
 
+if [ "$everything" -eq 1 ]; then
+	for step in VirtualDesktops Docker Browsers VisibleWindows NamedProcesses TerminalTabs; do
+		skipped=0
+		for value in ${skips[@]+"${skips[@]}"}; do foundation_ieq "$value" "$step" && skipped=1; done
+		[ "$skipped" -eq 1 ] || includes+=("$step")
+	done
+fi
+
 config=$(conf_path kill-all.conf) || config=''
 # Step toggles (lib/steps.sh): kill-all.conf, then --include, then --skip, which wins.
 # shellcheck disable=SC2034 # read by step_on
@@ -106,6 +127,17 @@ steps_validate VirtualDesktops Docker Browsers VisibleWindows NamedProcesses Ter
 config_tokens() {
 	[ -n "$config" ] || return 0
 	conf_lines "$config" | awk -v k="$1" '$1 == k { print $2 }'
+}
+
+# The apps that stay open, whatever has a window.
+keep_kind=keep
+[ "$everything" -eq 1 ] && keep_kind=everything-keep
+keep=$(config_tokens "$keep_kind")
+
+is_kept() { # TOKEN
+	local k
+	for k in $keep; do app_matches "$k" "$1" && return 0; done
+	return 1
 }
 
 excluded() { # TOKEN TITLE [APP-NAME]
@@ -169,7 +201,12 @@ if step_on VirtualDesktops on; then
 	as_focus_workspace 1
 	log_debug "AeroSpace workspaces disappear when emptied - nothing to remove"
 fi
-step_on Docker on && docker_stop
+if step_on Docker on; then
+	docker_stop
+elif [ "$everything" -eq 1 ] && [ -n "$keep" ]; then
+	# Quitting Docker Desktop with the other apps would undo --skip Docker.
+	keep+=$'\nDocker'
+fi
 
 read_locked
 if step_on Browsers on; then
@@ -212,13 +249,12 @@ fi
 
 if step_on VisibleWindows on; then
 	log_step "Quitting applications with visible windows..."
-	keep=$(config_tokens keep)
 	quit_count=0
 	close_count=0
 	if [ -z "$keep" ]; then
 		# Terminate-AllProcessesWithVisibleWindows: without exclusions the sweep would take the
 		# terminal running this with it, so it quits nothing.
-		log_warning "No keep lines in kill-all.conf - no application with a visible window was quit"
+		log_warning "No $keep_kind lines in kill-all.conf - no application with a visible window was quit"
 	else
 		for bundle in $(as_windows | cut -f3 | sort -u); do
 			token=$(as_windows | awk -F'\t' -v b="$bundle" '$3 == b { print $2; exit }')
@@ -226,41 +262,75 @@ if step_on VisibleWindows on; then
 			# The terminal this runs in is never quit, whatever the keep lines say: the
 			# TerminalTabs step closes its tabs.
 			app_matches Terminal "$token" && continue
-			skip=0
-			for k in $keep; do app_matches "$k" "$token" && skip=1; done
-			[ "$bundle" = "com.apple.finder" ] && skip=1
-			[ "$skip" -eq 1 ] && continue
+			[ "$bundle" = "com.apple.finder" ] && continue
+			is_kept "$token" && continue
 			process_app "$bundle" "$token"
 		done
 		log_success "Applications processed ($quit_count quit, $close_count window(s) closed)!"
 	fi
 fi
 
-# Terminate-AllProcessesByName for a process that is no app: TERM, then KILL after 5 s.
-quit_process() { # NAME
-	local waited=0
-	pgrep -xq -- "$1" || return 1
-	pkill -x -- "$1"
-	while pgrep -xq -- "$1" && [ "$waited" -lt 25 ]; do
+# Waits up to SECONDS for every process of NAME to end; fails when one is still there.
+process_ended() { # NAME SECONDS
+	local polls=0
+	while pgrep -xq -- "$1"; do
+		[ "$polls" -lt $(($2 * 5)) ] || return 1
 		sleep 0.2
-		waited=$((waited + 1))
+		polls=$((polls + 1))
 	done
-	pgrep -xq -- "$1" && pkill -9 -x -- "$1"
-	log_debug "[Kill-All] ended process [$1]"
-	return 0
 }
 
+# Terminate-AllProcessesByName for a process that is no app: TERM, then KILL after 5 s. Fails when
+# it is still there: the process of another user takes neither signal.
+quit_process() { # NAME
+	pkill -x -- "$1"
+	if ! process_ended "$1" 5; then
+		pkill -9 -x -- "$1"
+		process_ended "$1" 1 || return 1
+	fi
+	log_debug "[Kill-All] ended process [$1]"
+}
+
+# What --everything quits by name: the apps of the `keep` lines, a role as its members, that are not
+# to stay. An app in the menu bar has no window, so VisibleWindows does not find it. The terminal and
+# Finder never go, and the browsers have a step of their own.
+everything_tokens() {
+	local line member token
+	for line in $(config_tokens keep); do
+		for member in $(app_role_members "$line" || printf '%s\n' "$line"); do
+			token=$(app_token "$member") || token=$member
+			foundation_ieq "$token" Finder && continue
+			app_matches Terminal "$token" && continue
+			is_browser "$token" && continue
+			printf '%s\n' "$token"
+		done
+	done
+}
+
+still_running=()
 if step_on NamedProcesses on; then
 	log_step "Quitting named applications..."
 	count=0
 	tokens=$(config_tokens quit)
+	if [ "$everything" -eq 1 ] && [ -n "$keep" ]; then
+		tokens=$(printf '%s\n' "$tokens" "$(everything_tokens)" | awk 'NF && !seen[tolower($0)]++')
+	elif [ "$everything" -eq 1 ]; then
+		log_warning "No everything-keep lines in kill-all.conf - the apps of the keep lines were left alone"
+	fi
 	[ -n "$tokens" ] || log_warning "No quit lines in kill-all.conf - no named application to quit"
 	for token in $tokens; do
+		# By name too: an app without a window has no row below to match.
+		name=$(app_token "$token") || name=$token
+		if excluded "$name" '' || { [ "$everything" -eq 1 ] && is_kept "$name"; }; then
+			log_debug "keeping [$token] (excluded or an $keep_kind app)"
+			continue
+		fi
 		if ! bundle=$(app_bundle "$token"); then
 			bundle=$token
 			# Neither a token nor a running app's bundle id: a process by its exact name.
 			if [ -z "$(app_pids "$bundle")" ]; then
-				quit_process "$token" && count=$((count + 1))
+				pgrep -xq -- "$token" || continue
+				if quit_process "$token"; then count=$((count + 1)); else still_running+=("$token"); fi
 				continue
 			fi
 		fi
@@ -273,9 +343,15 @@ if step_on NamedProcesses on; then
 			log_debug "keeping [$token] (locked or excluded window)"
 			continue
 		fi
-		app_quit "$bundle" --force 5 && count=$((count + 1))
+		app_quit "$bundle" --force 5
+		if [ -z "$(app_wait_quit 2 "$bundle")" ]; then count=$((count + 1)); else still_running+=("$token"); fi
 	done
-	log_success "Named applications processed ($count)!"
+	if [ ${#still_running[@]} -gt 0 ]; then
+		log_warning "${#still_running[@]} named application(s) could not be quit:"
+		printf '  - %s\n' "${still_running[@]}"
+	else
+		log_success "Named applications processed ($count)!"
+	fi
 fi
 
 sleep 0.5
@@ -293,15 +369,12 @@ survivors=0
 if step_on Browsers on && step_on VisibleWindows on && step_on NamedProcesses on; then
 	while IFS= read -r key; do state_forget "$key"; done < <(state_keys)
 	# Report-KillAllSurvivors: browsers are not exempt, they were quit and waited for.
-	keep=$(config_tokens keep)
 	report=()
 	while IFS=$'\t' read -r id token bundle pid _ name title; do
 		[ -n "$id" ] || continue
 		[ "$bundle" = com.apple.finder ] && continue
 		app_matches Terminal "$token" && continue
-		kept=0
-		for k in $keep; do app_matches "$k" "$token" && kept=1; done
-		[ "$kept" -eq 1 ] && continue
+		is_kept "$token" && continue
 		stays "$id" "$token" "$title" "$name" && continue
 		report+=("${title:-(untitled)} (${name:-$token}, PID $pid)")
 	done < <(as_windows)
@@ -338,6 +411,8 @@ fi
 
 if [ "$survivors" -gt 0 ]; then
 	log_warning "Kill All finished - $survivors window(s) survived the cleanup (see above)"
+elif [ ${#still_running[@]} -gt 0 ]; then
+	log_warning "Kill All finished - ${#still_running[@]} named application(s) still running (see above)"
 else
 	log_success "Kill All finished successfully!"
 fi

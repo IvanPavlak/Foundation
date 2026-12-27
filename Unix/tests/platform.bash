@@ -253,7 +253,8 @@ SH
 
 	# pgrep / pkill by exact name: the names listed in $BATS_TEST_TMPDIR/processes are running
 	# (windowless processes, not apps); pkill ends one unless it is listed in
-	# $BATS_TEST_TMPDIR/ignores-term, and pkill -9 ends it regardless.
+	# $BATS_TEST_TMPDIR/ignores-term, and pkill -9 ends it unless it is listed in
+	# $BATS_TEST_TMPDIR/ignores-kill (the process of another user).
 	cat >"$STUB_BIN/pgrep" <<'SH'
 #!/bin/sh
 echo "pgrep $*" >>"$STUB_LOG"
@@ -268,7 +269,7 @@ name=$(printf '%s\n' "$@" | tail -n 1)
 [ -f "$BATS_TEST_TMPDIR/processes" ] || exit 1
 grep -qxF -- "$name" "$BATS_TEST_TMPDIR/processes" || exit 1
 case " $* " in
-	*" -9 "*) ;;
+	*" -9 "*) grep -qxF -- "$name" "$BATS_TEST_TMPDIR/ignores-kill" 2>/dev/null && exit 1 ;;
 	*) grep -qxF -- "$name" "$BATS_TEST_TMPDIR/ignores-term" 2>/dev/null && exit 0 ;;
 esac
 grep -vxF -- "$name" "$BATS_TEST_TMPDIR/processes" >"$BATS_TEST_TMPDIR/processes.tmp"
